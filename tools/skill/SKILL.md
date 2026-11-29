@@ -11,6 +11,7 @@ The app lives in the `autoclip` folder (on the original machine `OneDrive\เด
 - The server must be running from `start.bat` (its own window, port 5177). Check with `python -X utf8 tools/ac.py status`. If it says the server doesn't answer, ask the user to open `start.bat`. Never start it as a preview server (the desktop app kills those at turn end, and the comment ticker stops).
 - Never attach a second Playwright/CDP client to Chrome port 9333. Everything browser-side goes through the server (`tools/ac.py` does).
 - Reply to the user in Thai.
+- After editing pipeline.py/auto.py/fb.py, restart the server (kill python running app.py, then start.bat) when the worker is idle: the server keeps the old code until restarted, so its clips miss the fix (e.g. labels landed on faces).
 
 ## Pages and styles
 

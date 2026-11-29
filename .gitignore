@@ -33,3 +33,6 @@ __pycache__/
 
 # sample captions with affiliate links
 luggage_*.txt
+
+# docs images are shared on purpose
+!docs/**

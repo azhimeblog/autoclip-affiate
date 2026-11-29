@@ -1,0 +1,2 @@
+# autoclip-affiate
+-

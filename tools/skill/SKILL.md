@@ -1,0 +1,48 @@
+---
+name: autoclip
+description: Make and post the user's Shopee affiliate clips with AutoClip (meta.ai footage + Thai voice → 9:16 Reel with pinned Shopee cart → scheduled on Facebook → automatic link comment). Use for any request like "ทำคลิปเพิ่ม", "ทำคลิปน้องโบว์/พ่อแมวส้มโซระ/พ่อริวิว", "หาสินค้ามาทำคลิป", "ตั้งเวลาโพสต์", "คลิปลงถึงวันไหน", "แก้ป้ายข้อความ", "ทำปก/รูปเพจ", or when the user sends s.shopee.co.th links, even if AutoClip isn't named.
+---
+
+# AutoClip
+
+The app lives in the `autoclip` folder (on the original machine `OneDrive\เดสก์ท็อป\1-toptreader\autoclip`). Read `autoclip/HANDOFF.md` once per session for details; this skill is the working routine.
+
+## Before anything
+- The server must be running from `start.bat` (its own window, port 5177). Check with `python -X utf8 tools/ac.py status`. If it says the server doesn't answer, ask the user to open `start.bat`. Never start it as a preview server (the desktop app kills those at turn end, and the comment ticker stops).
+- Never attach a second Playwright/CDP client to Chrome port 9333. Everything browser-side goes through the server (`tools/ac.py` does).
+- Reply to the user in Thai.
+
+## Pages and styles
+
+| Page (page_id) | Who is on camera | Preset |
+|---|---|---|
+| พ่อแมวส้มโซระ (1) | hands only, male narrator (google:Puck), jokes, DIY home | `hands_male` (or `hands`) |
+| พ่อริวิวหาค่านม (6) | the user's own face (model 6), speaks Thai in the shots | `presenter_me` |
+| โบว์ป้ายยา (7) | น้องโบว์ (model 11, AI woman, cream lace bows, white SORADAD tee) | `bow` |
+| โบว์ป้ายยา, underwear | น้องโบว์ holding the item over her T-shirt | `bow_modest` |
+
+The deck-tile reel on พ่อแมวส้มโซระ made the first sale: cheap DIY home makeover items, hands-only, narrated, funny, ~30 s.
+
+## The routine (one product batch)
+1. **Products.** Prefer links the user sends (`s.shopee.co.th/...`). When asked to find products, use WebSearch with `allowed_domains: ["shopee.co.th"]` and keep only `shopee.co.th/product/<shop>/<item>` or `...-i.<shop>.<item>` links; skip `sv.shopee.co.th` video links. Old links are often dead ("ดึงไม่ได้"); pick a spare. Don't repeat products already in the catalog. No prices in clips.
+2. **Make:** `python -X utf8 tools/ac.py make <preset> <link> <link> ...` (run in the background; ~20 min per clip). It imports, harvests (waits out a Shopee CAPTCHA, retrying every 6 min, ask the user to clear it in AutoClip's Chrome), then makes the batch and prints the batch id.
+3. **Check:** `python -X utf8 tools/ac.py check <batch>` then Read each frame strip. Look for:
+   - labels cut mid-word (`\N` inside a word), numbers spelled as Thai words, `★ 4.9 / 18 รีวิว` with few reviews
+   - claims of personal use on the presenter pages ("ใช้จริง", "ลองแล้ว", "ตัดจริง") → remake (reset the item and `POST /api/batch/<id>/start`), "รีวิว… คนใช้จริงชอบ" about reviewers is fine
+   - wrong product colour/model, English leaking into speech, anything sexual (underwear must be held, never worn)
+   - Whisper sometimes invents a "สวัสดีครับ" at the end; recheck the last seconds with VAD before acting
+4. **Fix labels:** `python -X utf8 tools/ac.py relabel <batch> <idx> "old label=new label" "★*=ใส่สบายทั้งวัน"` (a trailing `*` matches by prefix). Keep labels ≤ ~12 Thai characters. Labels move off faces automatically (YuNet, `face_yunet.onnx`).
+5. **Schedule:** `python -X utf8 tools/ac.py schedule <page_id> <batch> [<batch>:<idx> ...]` → continues after the page's last queued slot at 12:00 and 19:00 (two a day), then books them on Facebook (cart + AI label + cover). Link comments post automatically when each reel goes live (comment ticker, every 10 min while the server runs).
+6. Report in Thai: what was made, what you fixed, the schedule table, anything the user must do.
+
+## Hard rules
+- Confirm before posting unless the user asked to post/schedule. Never delete Facebook posts yourself (the permission system blocks it): open the menu with `tools/ac.py look`, then ask the user to press the final Delete.
+- Never accept terms (Affiliate, Facebook), solve CAPTCHAs, or create accounts/pages; the user does those.
+- meta.ai refuses anyone shown only in underwear, so use `bow_modest`.
+- Keep the user's email, API keys, `ref.wav`, `my-video/`, `story2/` private.
+- On a new page, the Shopee cart can take ~2 days to show "Commission eligible"; don't repost.
+
+## Other jobs
+- **Page images (profile/cover):** Codex CLI image generation with the model photo attached, Thai text included (check spelling). Example in `autoclip/page-assets/make_bow.py` and `page-assets/bow/`.
+- **Clip library page:** `cliplib.py` lists every clip with its post/cart/comment state; the local page is `http://127.0.0.1:5177/clips`.
+- **Debugging Facebook:** `python -X utf8 tools/ac.py look <url> [clicks]` (clicks: text, `role:button:Name`, `css:...`, `nth:N:css`, `hover:Text`, `key:Escape`), screenshot at `jobs/fbtest/fb.png`. Business Suite scheduled list: `https://business.facebook.com/latest/posts/scheduled_posts`.

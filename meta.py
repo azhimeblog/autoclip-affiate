@@ -1,0 +1,499 @@
+# Drives meta.ai in a real Chrome window with its own profile, logged in by the user.
+# All calls must come from one thread (Playwright sync API); app.py runs them on its worker.
+import base64, os, re, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+# Outside OneDrive: syncing a live Chrome profile locks and corrupts files.
+PROFILE = os.path.join(os.environ.get("LOCALAPPDATA", HERE), "autoclip", "meta-profile")
+URL = "https://www.meta.ai/"
+
+CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+PORT = 9333
+# Detach Chrome from the server process so restarting the server doesn't kill the window.
+DETACH = 0x00000008 | 0x00000200 | 0x01000000  # DETACHED_PROCESS | NEW_PROCESS_GROUP | BREAKAWAY_FROM_JOB
+
+
+def _spawn(args):
+    import subprocess
+    try:
+        subprocess.Popen(args, creationflags=DETACH)
+    except OSError:  # job object refuses breakaway
+        subprocess.Popen(args, creationflags=DETACH & ~0x01000000)
+
+_pw = None
+_browser = None
+
+
+def _cdp_up():
+    import urllib.request
+    try:
+        urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json/version", timeout=1).read()
+        return True
+    except Exception:
+        return False
+
+
+def _profile_chrome_pids():
+    import subprocess
+    ps = ("Get-CimInstance Win32_Process -Filter \"name='chrome.exe'\" | Where-Object { $_.CommandLine -like '*"
+          + PROFILE.replace("'", "''") + "*' } | ForEach-Object { $_.ProcessId }")
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout
+    return [int(x) for x in out.split() if x.isdigit()]
+
+
+def _close_chrome():
+    """Close our Chrome like clicking X (cookies get saved); force only if it hangs."""
+    import subprocess
+    for force in (False, True):
+        for pid in _profile_chrome_pids():
+            subprocess.run(["taskkill", *(["/F", "/T"] if force else []), "/PID", str(pid)], capture_output=True)
+        for _ in range(20):
+            time.sleep(0.5)
+            if not _profile_chrome_pids():
+                time.sleep(1)
+                return
+
+
+def login(urls=None):
+    """Close our Chrome, then open it bare: no debug port, no Playwright attached.
+    Facebook's login/2FA pages stay blank while automation is attached."""
+    global _browser
+    import subprocess
+    if _browser is not None:
+        try:
+            _browser.close()
+        except Exception:
+            pass
+        _browser = None
+    _close_chrome()
+    os.makedirs(PROFILE, exist_ok=True)
+    _spawn([CHROME, f"--user-data-dir={PROFILE}", "--no-first-run", "--no-default-browser-check",
+            "--start-maximized", *(urls or [URL])])
+    return {"message": "ล็อกอินในหน้าต่าง Chrome ให้เสร็จ แล้วปิดหน้าต่างนั้น จากนั้นกลับมาใช้งานต่อได้เลย"}
+
+
+def _context():
+    """Plain Chrome started by us (no automation flags), then Playwright attaches over
+    the DevTools port. Closing the window is fine; it reopens."""
+    global _pw, _browser
+    import subprocess
+    if _browser is not None and _browser.is_connected() and _cdp_up():
+        return _browser.contexts[0]
+    if not _cdp_up():
+        pids = _profile_chrome_pids()
+        if pids:
+            # The bare login window is still open. Ask it to close like clicking X (no /F),
+            # so Chrome flushes the login cookies, then reopen it with the DevTools port.
+            for pid in pids:
+                subprocess.run(["taskkill", "/PID", str(pid)], capture_output=True)
+            for _ in range(30):
+                time.sleep(0.5)
+                if not _profile_chrome_pids():
+                    break
+            else:
+                raise RuntimeError("ปิดหน้าต่าง Chrome สำหรับล็อกอินไม่ได้ — ปิดเองแล้วลองใหม่")
+            time.sleep(1)
+        os.makedirs(PROFILE, exist_ok=True)
+        _spawn([CHROME, f"--remote-debugging-port={PORT}", f"--user-data-dir={PROFILE}",
+                "--no-first-run", "--no-default-browser-check", "--start-maximized", URL])
+        for _ in range(60):
+            if _cdp_up():
+                break
+            time.sleep(0.5)
+        else:
+            raise RuntimeError("เปิด Chrome ไม่ขึ้น")
+    from playwright.sync_api import sync_playwright
+    if _pw is None:
+        _pw = sync_playwright().start()
+    _browser = _pw.chromium.connect_over_cdp(f"http://127.0.0.1:{PORT}")
+    return _browser.contexts[0]
+
+
+def page():
+    """Return the meta.ai tab. Never navigates away from a Facebook/Meta login page the user is on."""
+    ctx = _context()
+    pages = [p for p in ctx.pages if not p.is_closed() and p.url.startswith("http")]
+    for p in pages:
+        if "meta.ai" in p.url:
+            return p
+    for p in pages:
+        if re.search(r"facebook\.com|accounts\.meta|auth\.meta|login", p.url):
+            raise RuntimeError("กำลังล็อกอินอยู่ในหน้าต่าง Chrome — ล็อกอินให้เสร็จจนกลับมาหน้า meta.ai ก่อน")
+    p = pages[0] if pages else ctx.new_page()
+    p.goto(URL, wait_until="domcontentloaded")
+    return p
+
+
+def open_browser():
+    p = page()
+    return {"url": p.url, "logged_in": logged_in(p)}
+
+
+def logged_in(p):
+    """Guests can chat too, so the composer proves nothing; a visible Log in button means logged out."""
+    _composer(p, 15000)  # wait for the app to render
+    btn = p.get_by_role("button", name=re.compile(r"^(Log in|เข้าสู่ระบบ)$")).or_(
+        p.get_by_role("link", name=re.compile(r"^(Log in|เข้าสู่ระบบ)$")))
+    try:
+        return not any(btn.nth(i).is_visible() for i in range(btn.count()))
+    except Exception:
+        return False
+
+
+def _composer(p, timeout=15000):
+    sels = ['div[contenteditable="true"][role="textbox"]', 'textarea', 'div[contenteditable="true"]',
+            'input[type="text"][placeholder*="Meta AI"]', 'input[type="text"]']
+    end = time.time() + timeout / 1000
+    while time.time() < end:
+        for s in sels:
+            loc = p.locator(s)
+            for i in range(loc.count() - 1, -1, -1):
+                el = loc.nth(i)
+                try:
+                    if el.is_visible():
+                        return el
+                except Exception:
+                    pass
+        time.sleep(0.4)
+    return None
+
+
+def new_chat(p):
+    """Open a fresh chat. meta.ai sometimes serves a bare network-error page; reload a few times."""
+    for attempt in range(3):
+        try:
+            p.goto(URL, wait_until="domcontentloaded", timeout=45000)
+        except Exception as e:
+            print("meta.ai load failed:", e, flush=True)
+        if _composer(p, 15000):
+            time.sleep(1)
+            return
+        time.sleep(3 + attempt * 4)
+    raise RuntimeError("meta.ai โหลดไม่ขึ้น (เครือข่าย/เซิร์ฟเวอร์ meta) — ลองใหม่อีกครั้ง หรือเช็กว่ายังล็อกอินอยู่")
+
+
+def send(p, text, image=None):
+    box = _composer(p)
+    if box is None:
+        raise RuntimeError("หาช่องพิมพ์ใน meta.ai ไม่เจอ — ล็อกอินในหน้าต่าง Chrome แล้วลองใหม่")
+    if image:
+        # image may be a list (model face photo + product photo): attach one after another
+        for f in (image if isinstance(image, (list, tuple)) else [image]):
+            inp = p.locator('input[type="file"]')
+            if inp.count():
+                inp.first.set_input_files(f)
+                time.sleep(4)
+    box.click()
+    # Paste-like insert keeps Thai text intact; Shift+Enter makes newlines in multi-line boxes.
+    # A single-line <input> can't hold newlines, so the prompt goes as one line there.
+    single = box.evaluate("e => e.tagName") == "INPUT"
+    lines = [" ".join(l.strip() for l in text.split("\n") if l.strip())] if single else text.split("\n")
+    for i, line in enumerate(lines):
+        if line:
+            p.keyboard.insert_text(line)
+        if i < len(lines) - 1:
+            p.keyboard.press("Shift+Enter")
+    time.sleep(0.5)
+    p.keyboard.press("Enter")
+    # Enter is sometimes ignored (e.g. while an attached image is still uploading) and the prompt just
+    # sits in the box. If text is still there, click the send button, then try Enter again.
+    for attempt in range(8):
+        time.sleep(2)
+        try:
+            left = box.evaluate("e => (e.value !== undefined ? e.value : e.innerText) || ''").strip()
+        except Exception:
+            return  # composer replaced = page moved on to the chat
+        if not left:
+            return
+        sent = p.evaluate("""() => {
+            const b = [...document.querySelectorAll('button,[role=button]')].find(x =>
+                /send|ส่ง/i.test(x.getAttribute('aria-label') || '') && !x.disabled && x.offsetParent);
+            if (b) { b.click(); return true; } return false; }""")
+        if not sent:
+            box.click()
+            p.keyboard.press("End")
+            p.keyboard.press("Enter")
+    raise RuntimeError("พิมพ์พรอมต์ลง meta.ai แล้วแต่ส่งไม่ออก — ลองกดใหม่")
+
+
+def _chat_links(p):
+    try:
+        return set(p.evaluate("() => [...document.querySelectorAll('a[href^=\"/prompt/\"]')].map(a => a.getAttribute('href'))"))
+    except Exception:
+        return set()
+
+
+def _follow_new_chat(p, before):
+    """meta.ai sometimes files the new conversation under /prompt/<id> but leaves the page on the home
+    screen. If we're not in a chat and a new chat link appeared, open it so its answer can be read."""
+    if "/prompt/" in p.url:
+        return False
+    new = [h for h in _chat_links(p) if h not in before]
+    if new:
+        p.goto("https://www.meta.ai" + new[0], wait_until="domcontentloaded")
+        time.sleep(2)
+        return True
+    return False
+
+
+def _wait_stable(p, need, timeout=180, before=None):
+    """Wait until body text contains `need` after the last prompt and stops changing."""
+    end = time.time() + timeout
+    last, same = "", 0
+    while time.time() < end:
+        if before is not None and not need(last):
+            _follow_new_chat(p, before)
+        txt = p.inner_text("body")
+        if need(txt) and txt == last:
+            same += 1
+            if same >= 3:
+                return txt
+        else:
+            same = 0
+        last = txt
+        time.sleep(1.5)
+    raise TimeoutError("meta.ai ตอบไม่เสร็จในเวลาที่กำหนด")
+
+
+def _block(txt, name):
+    m = re.findall(rf"{name}_START\s*(.*?)\s*{name}_END", txt, re.S)
+    return m[-1].strip() if m else ""
+
+
+SCRIPT_PROMPT = """เขียนบทพากย์คลิปขายของสั้นแนวตั้ง (Facebook Reels / TikTok) ภาษาไทย ให้มีโอกาสไวรัล สำหรับสินค้านี้
+สินค้า: {product}
+รายละเอียด/จุดขาย: {details}
+ความยาวพากย์ประมาณ {seconds} วินาที ({lines} บรรทัด บรรทัดละสั้นๆ อ่านจบใน 2-4 วินาที)
+น้ำเสียง: {tone}
+- บรรทัดแรกต้องเป็น hook ที่ทำให้คนหยุดเลื่อนภายใน 2 วินาที แบบ {hook}
+{humor}- ปิดด้วยชวนกดตะกร้าล่างคลิป หรือในคอมเมนต์ แบบไม่ยัดเยียด (ห้ามพูดว่าตะกร้าเหลือง)
+- ห้ามบอกราคาหรือโปรโมชัน (ราคาเปลี่ยนบ่อย) ห้ามอ้างสรรพคุณเกินจริงหรือที่ไม่มีในรายละเอียด
+- เขียนตัวเลขและคำอังกฤษเป็นคำอ่านภาษาไทย
+- บทพากย์ต้องเป็นคำพูดธรรมชาติ ห้ามมีคำว่า POV / พีโอวี / แฮชแท็ก หรือคำกำกับฉาก (คำพวกนี้ใช้ได้แค่ในข้อความบนจอ)
+ตอบตามรูปแบบนี้เท่านั้น ไม่ต้องมีคำอธิบายอื่น:
+HOOK_START
+(พาดหัวตัวใหญ่บนจอช่วง 3 วินาทีแรก 3 แบบ ต่างสูตรกัน บรรทัดละแบบ รูปแบบ: เกริ่นสั้น | ประโยคหลัก | ประโยคตอบ
+ - เกริ่นสั้น ไม่เกิน 14 ตัวอักษร เช่น สายครัวต้องดู
+ - ประโยคหลัก ไม่เกิน 20 ตัวอักษร ครอบคำเด็ดที่สุด 1 คำด้วย [ ] เช่น สับกระเทียมทีไร [มือเหม็น]ทุกที
+ - ประโยคตอบ ไม่เกิน 18 ตัวอักษร เช่น ให้เครื่องสับแทน!
+ แบบที่ 1 คำถามโดนใจ แบบที่ 2 ปัญหาที่เจอ แบบที่ 3 เซอร์ไพรส์/ตัวเลขจากข้อมูลสินค้า)
+HOOK_END
+SCRIPT_START
+(บทพากย์ บรรทัดละประโยค)
+SCRIPT_END
+PROMPT_START
+(3 English prompts, one per line, for 3 different short vertical 9:16 video shots of this exact product, in the order the script talks about them. Each shot is a different angle or use, and shows the SAME person's hands holding or using the product naturally (picking it up, opening, using it, carrying it), like one real person's review clip. No text, no faces.)
+PROMPT_END
+{look}CAPTION_START
+(แคปชันโพสต์ภาษาไทย บรรทัดแรกเป็น hook ชวนคอมเมนต์หรือแท็กเพื่อน แล้ว 1-2 บรรทัดเนื้อหา พร้อมแฮชแท็ก 3-5 อัน)
+CAPTION_END"""
+
+HOOKS = {
+    "question": "คำถามที่โดนใจคนดู (เช่น เคยเป็นแบบนี้ไหม...)",
+    "pov": "เล่าสถานการณ์ที่คนดูเจอบ่อยในชีวิตจริง เหมือนคนดูอยู่ในเหตุการณ์ (ข้อความบนจอขึ้นต้นด้วย POV: ได้ แต่ในบทพากย์ห้ามพูดคำว่า POV)",
+    "shock": "ประโยคเซอร์ไพรส์ หรือพลิกความคาดหวัง",
+    "stop": "สั่งให้หยุดดู (เช่น อย่าเพิ่งเลื่อน...) ตามด้วยเหตุผลที่ต้องดู",
+    "problem": "เปิดด้วยปัญหาที่คนดูเจอ แล้วบอกว่ามีทางแก้",
+}
+
+
+FAST_PROMPT = """เขียนบทคลิปขายของสั้นแนวตั้ง (Reels / TikTok) ภาษาไทย แบบ "ตัดไว" สำหรับสินค้านี้
+สินค้า: {product}
+ข้อมูลสินค้าจากร้าน: {details}
+โครงเรื่อง (ยาวรวมประมาณ 15-20 วินาที 8-9 ฉาก ฉากละ 1-2 วินาที):
+1. ปัญหาที่คนดูเจอ เป็นคำถามสั้นๆ แบบ {hook}
+2. คำขัดจังหวะสั้นๆ 1-2 คำ เช่น พอเลย! / หยุดก่อน! / จบปัญหา!
+3. ชื่อสินค้าสั้นๆ (ประเภท + แบรนด์)
+4-7. จุดขายทีละ 1 ข้อต่อฉาก สั้นที่สุด เอาจากข้อมูลร้านเท่านั้น
+8. ความน่าเชื่อถือ ใช้คะแนนรีวิว/ยอดขายจากข้อมูลร้าน ถ้าไม่มีให้ข้าม
+9. ปิดด้วย กดตะกร้าล่างคลิป หรือในคอมเมนต์เลย! (ป้าย: ตะกร้าใต้คลิป) ห้ามพูดว่าตะกร้าเหลือง
+{humor}- ห้ามบอกราคา ส่วนลด โปรโมชัน ห้ามอ้างสิ่งที่ไม่มีในข้อมูลร้าน
+- คำพูด (ก่อน ||) เขียนตัวเลขและคำอังกฤษเป็นคำอ่านภาษาไทย ห้ามมีคำว่า POV
+- ป้ายบนจอ (หลัง ||) = คำสั้นที่สุดของฉากนั้น ไม่เกิน 14 ตัวอักษร ตัวเลขในป้ายต้องเป็นเลขอารบิก เช่น 40+ ครั้ง / ★ 4.9 / 6 สี
+ตอบตามรูปแบบนี้เท่านั้น ไม่ต้องมีคำอธิบายอื่น:
+HOOK_START
+(พาดหัว 3 แบบ บรรทัดละแบบ รูปแบบ: เกริ่นสั้น | ประโยคหลัก ครอบคำเด็ดด้วย [ ] | ประโยคตอบ)
+HOOK_END
+SCRIPT_START
+(ฉากละบรรทัด รูปแบบ: คำพูด || ป้ายบนจอ)
+SCRIPT_END
+PROMPT_START
+(3 English prompts, one per line, for 3 different short vertical 9:16 video shots of this exact product: the problem moment, the product in use, the result/cleanup. Each shows the SAME person's hands, realistic, no text, no faces.)
+PROMPT_END
+{look}CAPTION_START
+(แคปชันโพสต์ภาษาไทย บรรทัดแรกเป็น hook ชวนคอมเมนต์หรือแท็กเพื่อน แล้ว 1-2 บรรทัดเนื้อหา พร้อมแฮชแท็ก 3-5 อัน)
+CAPTION_END"""
+
+
+# Product lock: a plain description of the product as the attached photo shows it, added to every shot prompt so
+# meta.ai keeps the same color, shape and logo instead of inventing a variant.
+LOOK_BLOCK = """LOOK_START
+(One English sentence describing exactly how the product itself in the attached photo looks: product type, main colors, shape, material, parts, and any logo printed on the product body. Describe ONLY the product: ignore the background, table, food, props, people, and any shop logo, watermark, badge, banner or text overlay added to the listing photo. No marketing words.)
+LOOK_END
+"""
+
+
+def write_script(product, details, seconds=30, tone="สนุก เป็นกันเอง", image=None, hook="question", humor=True,
+                 story="classic", face=False):
+    """story="fast": short scenes, each line "spoken words || on-screen label" (fast-cut reel style).
+    face=True: the chosen model shows their face, so the shot prompts ask for a presenter on camera, not hands only."""
+    p = page()
+    new_chat(p)
+    lines = max(4, round(seconds / 3))
+    fun = ("- แทรกมุกตลกสั้นๆ 1-2 มุกระหว่างขาย ให้คนจำสินค้าได้ (เล่นคำ เปรียบเทียบเกินจริงแบบขำๆ หรือมุกชีวิตประจำวัน)"
+           " มุกต้องเกี่ยวกับสินค้า ไม่หยาบ ไม่ล้อเลียนใคร และไม่ทำให้เข้าใจผิดเรื่องสรรพคุณ\n") if humor else ""
+    if story == "fast":
+        fun = "- ใส่มุกสั้นๆ ได้ 1 มุกในคำพูด ถ้าไม่ทำให้ช้า\n" if humor else ""
+    chats = _chat_links(p)
+    tpl = FAST_PROMPT if story == "fast" else SCRIPT_PROMPT
+    if face:
+        tpl = (tpl.replace("shows the SAME person's hands holding or using the product naturally",
+                           "shows the SAME presenter on camera, face visible, holding or using the product naturally")
+                  .replace("Each shows the SAME person's hands, realistic, no text, no faces.",
+                           "Each shows the SAME presenter on camera with face visible, using the product, realistic, no text.")
+                  .replace("No text, no faces.", "No text."))
+    send(p, tpl.format(product=product, details=details or "-", seconds=seconds, lines=lines, tone=tone,
+                       hook=HOOKS.get(hook, HOOKS["question"]), humor=fun, look=LOOK_BLOCK if image else ""), image)
+    # The prompt itself shows the markers once; the answer is complete when CAPTION_END appears twice.
+    txt = _wait_stable(p, lambda t: t.count("CAPTION_END") >= 2, before=chats)
+    out = {k: _block(txt, k.upper()) for k in ("hook", "script", "prompt", "caption", "look")}
+    if out["look"].startswith("("):
+        out["look"] = ""
+    out["script"] = "\n".join(l.strip(" -•*\"") for l in out["script"].splitlines() if l.strip())
+    # Safety net: "POV" is screen-text slang; spoken aloud it sounds like "พี่โอวี".
+    out["script"] = re.sub(r"(?im)^\s*(?:pov|พีโอวี|พี โอ วี)\s*[:：]?\s*", "", out["script"])
+    out["hooks"] = _hooks(out["hook"])
+    out["hook"] = out["hooks"][0] if out["hooks"] else ""
+    if not out["script"] or out["script"].startswith("(บทพากย์"):
+        raise RuntimeError("อ่านบทจากคำตอบของ meta.ai ไม่ได้ — ลองกดใหม่ หรือพิมพ์บทเอง")
+    return out
+
+
+def _hooks(block):
+    """Headline options, one per line: "kicker | main with [keyword] | answer" (parts may be missing)."""
+    out = []
+    for l in (block or "").splitlines():
+        l = re.sub(r"^\s*(?:\d+[.)]|แบบที่\s*\d+\s*[:：]?|[-•*])\s*", "", l).strip(" \"'")
+        if l and not l.startswith("(") and len(l) > 3:
+            out.append(l)
+    return out[:3]
+
+
+VERIFY_PROMPT = """ตรวจบทพากย์คลิปขายของนี้เทียบกับข้อมูลสินค้า แล้วแก้ให้ถูกต้อง
+สินค้า: {product}
+ข้อมูลสินค้าจากร้าน: {details}
+พาดหัวบนจอ (บรรทัดละแบบ รูปแบบ เกริ่น | ประโยคหลัก | ประโยคตอบ):
+{hook}
+บทพากย์:
+{script}
+แคปชันโพสต์:
+{caption}
+กติกา (ใช้กับพาดหัว บทพากย์ และแคปชัน):
+- ทุกตัวเลข ขนาด วัสดุ สรรพคุณ ต้องมีอยู่ในข้อมูลสินค้า ถ้าไม่มีให้แก้ให้ตรงหรือลบประโยคนั้น
+- ห้ามพูดราคา โปรโมชัน ส่วนลด
+- ห้ามสื่อว่าช่วยเรื่องสุขภาพ การนอน การรักษา ถ้าร้านไม่ได้เขียน
+- ห้ามมีคำว่า POV / พีโอวี ในบทพากย์
+- มุกตลกเปรียบเทียบแบบขำๆ ที่ไม่ใช่การอ้างสรรพคุณ เก็บไว้ได้
+- hook ต้องเข้ากับบท และไม่อ้างสิ่งที่ไม่มีในข้อมูล
+- ถ้าถูกต้องอยู่แล้ว ให้คงเดิม รักษาจำนวนบรรทัดใกล้เดิม เขียนตัวเลขเป็นคำอ่านภาษาไทยเหมือนเดิม
+- ถ้าบทมีรูปแบบ "คำพูด || ป้ายบนจอ" ให้คงรูปแบบนั้นทุกบรรทัด และตรวจป้ายด้วย
+ตอบตามรูปแบบนี้เท่านั้น:
+HOOK_START
+(พาดหัวที่ตรวจแล้ว จำนวนเท่าเดิม บรรทัดละแบบ คงรูปแบบ เกริ่น | ประโยคหลัก | ประโยคตอบ และเครื่องหมาย [ ] ไว้)
+HOOK_END
+SCRIPT_START
+(บทที่ตรวจแล้ว บรรทัดละประโยค)
+SCRIPT_END
+CAPTION_START
+(แคปชันที่ตรวจแล้ว คงแฮชแท็กไว้)
+CAPTION_END
+NOTES_START
+(สิ่งที่แก้ บรรทัดละข้อ หรือเขียนว่า ไม่มี)
+NOTES_END"""
+
+
+def verify_script(product, details, hook, script, caption=""):
+    """Second meta.ai pass: fix or drop claims the shop's own text doesn't support (headlines, script, caption)."""
+    p = page()
+    new_chat(p)
+    chats = _chat_links(p)
+    send(p, VERIFY_PROMPT.format(product=product, details=details or "-", hook=hook or "-", script=script,
+                                 caption=caption or "-"))
+    txt = _wait_stable(p, lambda t: t.count("NOTES_END") >= 2, before=chats)
+    out = {k: _block(txt, k.upper()) for k in ("hook", "script", "caption", "notes")}
+    if out["caption"].startswith("(แคปชันที่ตรวจ"):
+        out["caption"] = ""
+    out["script"] = "\n".join(l.strip(" -•*\"") for l in out["script"].splitlines() if l.strip())
+    if out["script"].startswith("(บทที่ตรวจ"):
+        out["script"] = ""
+    out["hooks"] = _hooks(out["hook"])
+    out["hook"] = out["hooks"][0] if out["hooks"] else ""
+    out["notes"] = [n.strip(" -•*") for n in out["notes"].splitlines() if n.strip(" -•*")]
+    return out
+
+
+def _video_srcs(p):
+    return p.evaluate("""() => [...document.querySelectorAll('video')].map(v =>
+        v.currentSrc || v.src || (v.querySelector('source') || {}).src || '').filter(Boolean)""")
+
+
+def _download(p, src, out):
+    if src.startswith("blob:"):
+        b64 = p.evaluate("""async (u) => { const b = await (await fetch(u)).blob();
+            return await new Promise(r => { const f = new FileReader();
+            f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(b); }); }""", src)
+        data = base64.b64decode(b64)
+    else:
+        r = p.context.request.get(src, timeout=120000)
+        if not r.ok:
+            raise RuntimeError(f"ดาวน์โหลดวิดีโอไม่ได้ ({r.status})")
+        data = r.body()
+    with open(out, "wb") as f:
+        f.write(data)
+    return out
+
+
+def grab_videos(out_dir, skip=()):
+    """Download every video currently on the meta.ai page (for when you generate by hand)."""
+    p = page()
+    os.makedirs(out_dir, exist_ok=True)
+    saved = []
+    for src in dict.fromkeys(_video_srcs(p)):
+        if src in skip:
+            continue
+        out = os.path.join(out_dir, f"meta_{int(time.time()*1000)}.mp4")
+        try:
+            _download(p, src, out)
+            if os.path.getsize(out) > 20000:
+                saved.append({"file": out, "src": src})
+            else:
+                os.remove(out)
+        except Exception as e:
+            print("skip video", src[:80], e, flush=True)
+    return saved
+
+
+def gen_video(prompt, out_dir, prefix="Animate: ", image=None, timeout=300):
+    """Ask meta.ai for a video and download the new one(s) it shows."""
+    p = page()
+    new_chat(p)
+    before = set(_video_srcs(p))
+    chats = _chat_links(p)
+    send(p, prefix + prompt, image)
+    end = time.time() + timeout
+    while time.time() < end:
+        time.sleep(4)
+        _follow_new_chat(p, chats)
+        new = [s for s in _video_srcs(p) if s not in before]
+        if not new:
+            tail = p.evaluate("() => document.body.innerText.slice(-3000)")
+            if re.search(r"I can.t generate|ไม่สามารถสร้าง", tail):
+                raise RuntimeError("meta.ai ปฏิเสธการสร้างวิดีโอนี้ (I can't generate this video)")
+            if "Something went wrong" in tail:
+                raise RuntimeError("meta.ai error: Something went wrong")
+            if re.search(r"didn.t go through|overloaded", tail):
+                raise RuntimeError("meta.ai ระบบเจนวิดีโอคนใช้เยอะ (overloaded) — ลองใหม่อีกสักพัก")
+        if new:
+            time.sleep(6)  # let all variants appear
+            return grab_videos(out_dir, skip=before)
+    raise TimeoutError("ยังไม่เห็นวิดีโอใน meta.ai — ถ้าคุณกดเจนเองในหน้าต่าง Chrome แล้ว ใช้ปุ่ม 'ดึงวิดีโอจากหน้า meta.ai'")

@@ -1,0 +1,827 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoClip</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f1ea;--card:#fffdf8;--ink:#1d1b16;--mute:#6f6a5e;--line:#e2dccd;--acc:#e4572e;--acc2:#1f7a5a;--soft:#fbe9e2}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "IBM Plex Sans Thai",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:14px;padding:18px 28px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:5}
+header h1{font-size:20px;margin:0;letter-spacing:.2px}
+header h1 b{color:var(--acc)}
+header .sp{flex:1}
+.pill{font-size:12.5px;color:var(--mute);border:1px solid var(--line);border-radius:99px;padding:4px 10px;background:#fff}
+main{max-width:1180px;margin:0 auto;padding:24px 20px 80px;display:grid;grid-template-columns:1fr 380px;gap:22px}
+@media(max-width:960px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-bottom:18px}
+.card h2{font-size:16px;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+.card h2 .n{width:26px;height:26px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:13px}
+.card p.hint{color:var(--mute);margin:0 0 14px;font-size:13.5px}
+label{display:block;font-size:13px;font-weight:600;margin:12px 0 5px}
+input[type=text],input[type=number],textarea,select{width:100%;font:inherit;border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:#fff;color:var(--ink)}
+textarea{resize:vertical}
+textarea#script{min-height:220px;line-height:1.8}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+button{font:inherit;font-weight:600;border:0;border-radius:9px;padding:10px 16px;cursor:pointer;background:var(--ink);color:#fff}
+button.acc{background:var(--acc)}
+button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.45;cursor:default}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:12px}
+.clip{position:relative;border:2px solid var(--line);border-radius:10px;overflow:hidden;background:#000;aspect-ratio:9/16}
+.clip.on{border-color:var(--acc2)}
+.clip video{width:100%;height:100%;object-fit:cover;display:block}
+.clip .tick{position:absolute;top:6px;left:6px;background:#fff;border-radius:6px;padding:2px 7px;font-size:12px;font-weight:600;cursor:pointer}
+.clip.on .tick{background:var(--acc2);color:#fff}
+.clip .x{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.6);color:#fff;border-radius:6px;padding:1px 7px;cursor:pointer;font-size:13px}
+.drop{border:1.5px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--mute);font-size:13.5px;cursor:pointer;margin-top:12px}
+.drop.over{border-color:var(--acc);background:var(--soft)}
+aside .card{position:sticky;top:86px}
+#status{font-size:13px;color:var(--mute);min-height:20px;white-space:pre-wrap}
+#status.err{color:#b3261e}
+.preview{background:#000;border-radius:12px;aspect-ratio:9/16;width:100%;display:grid;place-items:center;color:#777;overflow:hidden}
+.preview video{width:100%;height:100%;object-fit:contain}
+.small{font-size:12.5px;color:var(--mute)}
+.lines{font-size:12.5px;color:var(--mute);margin-top:4px}
+.history a{display:block;color:var(--acc2);font-size:13px;text-decoration:none;padding:3px 0}
+.chk{display:flex;align-items:center;gap:8px;font-weight:500;margin-top:12px;font-size:13.5px}
+.btbl{width:100%;border-collapse:collapse;font-size:13px}
+.btbl td,.btbl th{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;vertical-align:top}
+.btbl .ok{color:var(--acc2);font-weight:600}.btbl .bad{color:#b3261e;font-weight:600}.btbl .run{color:var(--acc);font-weight:600}
+.flag{display:block;color:#8a5a00;font-size:12px}
+.ctabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.ctabs button{padding:5px 11px;font-size:12.5px;background:#fff;color:var(--ink);border:1px solid var(--line)}
+.ctabs button.on{background:var(--ink);color:#fff}
+.ctbl-wrap{max-height:520px;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:10px}
+.ctbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.ctbl th{position:sticky;top:0;background:var(--card);z-index:1}
+.ctbl td,.ctbl th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:middle}
+.ctbl img{width:44px;height:44px;object-fit:cover;border-radius:6px;display:block}
+.ctbl tr.pk{background:#eef7f1}
+.ctbl .num{text-align:right;white-space:nowrap}
+</style>
+</head>
+<body>
+<header>
+  <h1>Auto<b>Clip</b></h1>
+  <button id="tabcart" onclick="setMode('cart')">🛒 คลิปขายของ</button>
+  <button id="tabdrama" class="ghost" onclick="setMode('drama')">🎬 ละครสั้น</button>
+  <span class="pill" id="jobpill">…</span>
+  <span class="sp"></span>
+  <span class="pill" id="credits">เครดิตเสียง …</span>
+  <button class="ghost" onclick="newJob()">+ คลิปใหม่</button>
+  <button class="ghost" onclick="task('login',{site:'shopee'}, r=>say(r.message))" title="ล็อกอิน Shopee + Shopee Affiliate (ครั้งแรก หรือเมื่อหลุด)">ล็อกอิน Shopee</button>
+  <button class="ghost" onclick="task('login',{site:'facebook'}, r=>say(r.message))" title="ล็อกอิน Facebook สำหรับโพสต์ Reels (ครั้งแรก หรือเมื่อหลุด)">ล็อกอิน Facebook</button>
+  <button class="ghost" onclick="task('login',{}, r=>say(r.message))" title="เปิด Chrome เปล่าๆ ให้ล็อกอิน (ครั้งแรก หรือเมื่อหลุด)">ล็อกอิน meta.ai</button>
+  <button onclick="task('open',{}, r=>say(r.logged_in?'meta.ai พร้อมใช้ (ล็อกอินแล้ว)':'ยังไม่ได้ล็อกอิน — กด ล็อกอิน meta.ai ก่อน'))">เปิด meta.ai</button>
+</header>
+<main id="cartmain">
+<section>
+  <div class="card" style="border-color:#2b5fa8">
+    <h2><span class="n" style="background:#2b5fa8">🗂</span>คลังสินค้า (ดึงข้อมูลก่อน แล้วค่อยเลือกทำคลิป)</h2>
+    <p class="hint">1) นำเข้าลิงก์หรือ CSV จาก Shopee Affiliate · 2) กด "ดึงข้อมูลสินค้า" ระบบเปิดหน้า Shopee ทีละตัว พักตัวละ 20-45 วินาที เก็บข้อมูล รูป วิดีโอร้าน และลิงก์ Affiliate ไว้ในเครื่อง · 3) ติ๊กเลือกตัวที่จะทำ หรือให้ระบบเลือกตามเกณฑ์ · 4) กด "ทำคลิปจากที่ติ๊ก" (ใช้การตั้งค่าจากฟอร์มด้านล่าง และไม่เปิดหน้า Shopee ซ้ำ)</p>
+    <textarea id="clinks" rows="3" placeholder="วางลิงก์ Shopee บรรทัดละลิงก์ (หรือเลือกไฟล์ CSV ด้านล่าง)"></textarea>
+    <div class="row">
+      <div><label>ไฟล์ CSV จาก Shopee Affiliate</label><input type="file" id="ccsv" accept=".csv"></div>
+      <div><label class="chk" style="margin-top:30px"><input type="checkbox" id="caff" checked> แปลงลิงก์ Affiliate ตอนดึง (ถ้าไฟล์ไม่มีมาให้)</label></div>
+    </div>
+    <div class="btns">
+      <button onclick="catImport()">นำเข้า</button>
+      <button class="acc" onclick="catHarvest(false)">ดึงข้อมูลสินค้า</button>
+      <button class="ghost" onclick="catHarvest(true)">ดึงตัวที่พังใหม่</button>
+      <button class="ghost" onclick="post('/api/catalog/stop',{}).then(catLoad)">หยุด</button>
+      <a class="small" href="/api/catalog/export.csv" style="align-self:center;margin-left:6px">ส่งออก CSV</a>
+    </div>
+    <div class="row3" style="grid-template-columns:repeat(4,1fr)">
+      <div><label>คะแนนขั้นต่ำ</label><input type="number" id="cminr" value="4.5" step="0.1"></div>
+      <div><label>ขายขั้นต่ำ (ชิ้น)</label><input type="number" id="cmins" value="1000"></div>
+      <div><label>ค่าคอมขั้นต่ำ (บาท)</label><input type="number" id="cminc" value="5" step="0.5"></div>
+      <div><label>เลือกสูงสุด (0 = ไม่จำกัด)</label><input type="number" id="ctop" value="10"></div>
+    </div>
+    <div class="btns">
+      <button class="ghost" onclick="catAutopick()">เลือกตามเกณฑ์</button>
+      <button class="ghost" onclick="catMark('pick',true)">ติ๊กแถวที่เลือก</button>
+      <button class="ghost" onclick="catMark('pick',false)">เอาติ๊กออก</button>
+      <button class="ghost" onclick="catMark('skip')">ข้ามแถวที่เลือก</button>
+      <button class="ghost" onclick="catMark('renew')">ดึงแถวที่เลือกใหม่</button>
+      <button class="acc" style="background:var(--acc2)" onclick="catMake()">ทำคลิปจากที่ติ๊ก ✓</button>
+    </div>
+    <div id="cstatus" class="small" style="margin-top:10px;white-space:pre-wrap"></div>
+    <div class="row" style="margin-top:4px">
+      <div><input type="text" id="cq" placeholder="ค้นชื่อสินค้า/ร้าน" oninput="clearTimeout(window._cqT);window._cqT=setTimeout(catLoad,300)"></div>
+      <div><select id="csort" onchange="catLoad()"><option value="commission">เรียงตามค่าคอม</option><option value="sold">เรียงตามยอดขาย</option><option value="rating">เรียงตามคะแนน</option><option value="added">เพิ่มล่าสุด</option></select></div>
+    </div>
+    <div class="ctabs" id="ctabs"></div>
+    <div class="ctbl-wrap"><div id="ctable"></div></div>
+  </div>
+
+  <div class="card" style="border-color:var(--acc2)">
+    <h2><span class="n" style="background:var(--acc2)">📦</span>ทำหลายสินค้าอัตโนมัติ</h2>
+    <p class="hint">วางลิงก์ Shopee บรรทัดละลิงก์ หรืออัปโหลดไฟล์ CSV "ลิงก์สินค้าหลายลิงก์" จาก Shopee Affiliate (ใช้ลิงก์ข้อเสนอในไฟล์เป็นลิงก์ของคุณเลย)
+      ระบบทำทีละสินค้าจนได้คลิป ตรวจบทกับข้อมูลร้านให้อัตโนมัติ ใช้การตั้งค่าเสียง/ภาพ/hook/ล็อกตัวละครจากฟอร์มด้านล่าง · ประมาณ 6-8 นาทีต่อคลิป</p>
+    <textarea id="blinks" rows="4" placeholder="https://s.shopee.co.th/...&#10;https://shopee.co.th/product/..."></textarea>
+    <div class="row3">
+      <div><label>ไฟล์ CSV (ไม่บังคับ)</label><input type="file" id="bcsv" accept=".csv"></div>
+      <div><label>เริ่มที่แถว</label><input type="number" id="bstart" value="1" min="1"></div>
+      <div><label>จำนวนสินค้า (0 = ทั้งหมด)</label><input type="number" id="blimit" value="5" min="0"></div>
+    </div>
+    <div class="row">
+      <div><label>ชื่อชุดงาน</label><input type="text" id="bname" placeholder="เช่น ของใช้ในบ้าน 21 พ.ย."></div>
+      <div><label class="chk" style="margin-top:30px"><input type="checkbox" id="ab3"> ทำ 3 เวอร์ชันพาดหัว (A/B/C) ไว้เทสว่าแบบไหนคนดูเยอะ</label></div>
+    </div>
+    <div class="row">
+      <div><label>ชุดงานเดิม</label><select id="bpick" onchange="if(this.value) showBatch(this.value)"><option value="">—</option></select></div>
+    </div>
+    <div class="btns">
+      <button class="acc" onclick="batchCreate()">เริ่มทำทั้งชุด</button>
+      <button class="ghost" onclick="batchCtl('start')">ทำต่อ / ลองตัวที่พังใหม่</button>
+      <button class="ghost" onclick="batchCtl('stop')">หยุด</button>
+    </div>
+    <div id="bstatus" class="small" style="margin-top:10px;white-space:pre-wrap"></div>
+    <div id="btable" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card" style="border-color:#8a4fd1">
+    <h2><span class="n" style="background:#8a4fd1">👥</span>นายแบบ/นางแบบ และเพจ</h2>
+    <p class="hint">นายแบบ/นางแบบ = คนในภาพจาก meta.ai เลือกใช้ได้ที่ช่อง "นายแบบ/นางแบบ" ในการตั้งค่าวิดีโอ (ใช้กับทุกชุดงานและคลังสินค้า)
+      · เขียนรายละเอียดเป็นภาษาอังกฤษ ยิ่งละเอียดยิ่งได้คนเดิมทุกช็อต · "โชว์หน้า" = ให้ถือสินค้าหันหน้าเข้ากล้อง (meta.ai ยังคุมหน้าให้เหมือนเดิมทุกช็อตไม่ได้ 100%)</p>
+    <div class="ctbl-wrap" style="max-height:300px"><div id="mtable"></div></div>
+    <div class="btns"><button class="ghost" onclick="libAdd('model')">+ เพิ่มนายแบบ/นางแบบ</button></div>
+    <p class="hint" style="margin-top:14px">เพจ = ที่ที่โพสต์ Reels · "ชื่อใน Facebook" ต้องตรงกับชื่อในเมนูสลับโปรไฟล์ (รูปโปรไฟล์มุมขวาบน)
+      ระบบสลับไปเพจนั้นให้เองก่อนโพสต์ · ใช้ได้กับเพจที่อยู่ในบัญชี Facebook ที่ล็อกอินอยู่</p>
+    <div class="ctbl-wrap" style="max-height:300px"><div id="gtable"></div></div>
+    <div class="btns"><button class="ghost" onclick="libAdd('page')">+ เพิ่มเพจ</button></div>
+    <div id="lstatus" class="small" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card" style="border-color:#1877f2">
+    <h2><span class="n" style="background:#1877f2">📤</span>โพสต์ Reels + ปักตะกร้า Shopee</h2>
+    <p class="hint">โพสต์ลงโปรไฟล์ Facebook ที่ล็อกอินในหน้าต่าง Chrome ของระบบ (กด "ล็อกอิน Facebook" ถ้าหลุด) ·
+      ปักตะกร้าด้วยลิงก์ Affiliate s.shopee ของคุณ · ตั้งเวลาโพสต์ด้วยตัวตั้งเวลาของ Facebook เอง ระบบใช้ราว 1-2 นาทีต่อคลิป
+      · ลบบรรทัดลิงก์ 🛒 ออกจากแคปชันเพราะมีตะกร้าแล้ว
+      · พอคลิปขึ้นแล้ว ระบบคอมเมนต์ลิงก์ตะกร้าใต้คลิปให้เอง (คลิปตั้งเวลา: เช็กทุก 10 นาทีหลังถึงเวลา)</p>
+    <div class="row">
+      <div><label>โพสต์ลงเพจ</label><select id="ppage" onchange="pagePick()"></select></div>
+      <div><label>ชุดงาน</label><select id="ppick" onchange="postLoad()"><option value="">—</option></select></div>
+      <div><label>เริ่มโพสต์ตัวแรก</label><input type="datetime-local" id="pstart"></div>
+    </div>
+    <div class="row3">
+      <div><label>ห่างกัน (นาที)</label><input type="number" id="pgap" value="120" min="10"></div>
+      <div><label>โพสต์ได้ตั้งแต่</label><input type="time" id="pfrom" value="09:00"></div>
+      <div><label>ถึง</label><input type="time" id="pto" value="22:00"></div>
+    </div>
+    <div id="pgapnote" class="small"></div>
+    <label class="chk"><input type="checkbox" id="pai" checked> ติดป้าย "สร้างด้วย AI" (Facebook กำหนดให้ติดกับวิดีโอสมจริงที่ทำด้วย AI — ภาพจาก meta.ai เข้าข่าย)</label>
+    <div class="btns">
+      <button class="ghost" onclick="postGo(true)" title="กรอกทุกอย่างจนถึงก่อนกดโพสต์ แล้วถ่ายภาพหน้าจอไว้ ไม่โพสต์จริง">ทดสอบตัวแรกที่ติ๊ก (ไม่โพสต์)</button>
+      <button class="acc" style="background:#1877f2" onclick="postGo(false)">ตั้งเวลาโพสต์ที่ติ๊ก</button>
+      <button class="ghost" onclick="postGo(false, true)" title="โพสต์ทันทีทีละคลิป ห่างกัน 1-2 นาที">โพสต์ทันที</button>
+      <button class="ghost" onclick="post('/api/posts/comments',{}).then(()=>{$('pstatus').textContent='กำลังคอมเมนต์ลิงก์ใต้คลิปที่ขึ้นแล้ว…'})" title="คอมเมนต์ลิงก์ตะกร้าใต้คลิปที่ขึ้นแล้วแต่ยังไม่มีคอมเมนต์">💬 คอมเมนต์ลิงก์ตอนนี้</button>
+      <button class="ghost" onclick="post('/api/posts/stop',{}).then(postLoad)">หยุด</button>
+    </div>
+    <div id="pstatus" class="small" style="margin-top:10px;white-space:pre-wrap"></div>
+    <div class="ctbl-wrap"><div id="ptable"></div></div>
+  </div>
+
+  <div class="card" style="border-color:var(--acc)">
+    <h2><span class="n" style="background:var(--acc)">⚡</span>วางลิงก์ Shopee</h2>
+    <p class="hint">ระบบดึงชื่อ รายละเอียด รูปและวิดีโอสินค้า แปลงเป็นลิงก์ Affiliate ของคุณ แล้วทำวิดีโอให้จนเสร็จ</p>
+    <input type="text" id="shopurl" placeholder="https://s.shopee.co.th/... หรือ https://shopee.co.th/...">
+    <div class="row">
+      <div><label>ภาพในวิดีโอ</label><select id="source">
+        <option value="auto">วิดีโอร้านค้าจาก Shopee (ถ้าไม่มี ให้ meta.ai สร้างจากรูป)</option>
+        <option value="meta">ให้ meta.ai สร้างจากรูปสินค้า</option>
+        <option value="both">ทั้งสองอย่าง</option></select></div>
+      <div><label>ลิงก์ Affiliate ของคุณ</label><input type="text" id="afflink" readonly placeholder="(ได้หลังดึงสินค้า)"></div>
+    </div>
+    <div class="btns">
+      <button class="ghost" onclick="pullShopee()">ดึงสินค้า + แปลงลิงก์</button>
+      <button class="acc" onclick="autoAll()">ทำวิดีโอให้เลย</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">1</span>สินค้า</h2>
+    <p class="hint">ข้อมูลนี้ส่งให้ meta.ai เขียนบทและพรอมต์วิดีโอ</p>
+    <label>ชื่อสินค้า</label><input type="text" id="product" placeholder="เช่น หม้อหุงข้าวไฟฟ้ามินิ 1 ลิตร">
+    <label>รายละเอียด / จุดขาย</label><textarea id="details" rows="3" placeholder="หุง ตุ๋น นึ่ง ได้ในใบเดียว, เคลือบกันติด, ราคา 399"></textarea>
+    <div class="row3">
+      <div><label>ความยาวพากย์ (วินาที)</label><input type="number" id="seconds" value="30" min="10" max="90"></div>
+      <div><label>น้ำเสียง</label><input type="text" id="tone" value="สนุก เป็นกันเอง"></div>
+      <div><label>ลิงก์สินค้า (ใส่ในแคปชัน)</label><input type="text" id="link" placeholder="https://s.shopee.co.th/..."></div>
+    </div>
+    <label>รูปสินค้า (ไม่บังคับ — แนบให้ meta.ai ดูตอนเขียนบท/ทำวิดีโอ)</label>
+    <input type="file" id="img" accept="image/*" onchange="upImage(this.files[0])"> <span class="small" id="imgok"></span>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">2</span>บทพากย์</h2>
+    <p class="hint">1 บรรทัด = ซับ 1 ท่อน แก้ได้ตามใจก่อนพากย์ เขียนตัวเลขเป็นคำอ่าน (สามร้อยเก้าสิบเก้าบาท)</p>
+    <div class="btns" style="margin-top:0">
+      <button class="acc" onclick="genScript()">ให้ meta.ai เขียนบท</button>
+    </div>
+    <label>บท</label><textarea id="script" placeholder="ใครชอบทำอาหารต้องดู&#10;หม้อใบนี้ หุงข้าว ตุ๋น นึ่ง ได้ในใบเดียว"></textarea>
+    <div class="lines" id="lineinfo"></div>
+    <label>รูปแบบการเล่าเรื่อง</label><select id="story">
+      <option value="fast">ตัดไว แบบรีลขายของ — ฉากละ 1-2 วิ ป้ายใหญ่ทุกฉาก (ปัญหา → พอเลย! → สินค้า → จุดขาย → รีวิว → กดตะกร้า)</option>
+      <option value="classic">เล่าเรื่อง + ซับเต็มบรรทัด (แบบเดิม)</option></select>
+    <p class="hint" style="margin-top:4px">แบบตัดไว: 1 บรรทัด = 1 ฉาก เขียนว่า <b>คำพูด || ป้ายบนจอ</b></p>
+    <label class="chk"><input type="checkbox" id="motion" checked> โมชั่นจัดเต็ม (แบบตัดไว): ทรานสิชันซูม/เบลอ/แฟลช, ซูมกระแทกต้นฉาก, ป้ายสไลด์เข้าเงา 3D, แถบคำบรรยายด้านบน, เสียงวูบ</label>
+    <label>แนวตัดต่อ (แบบตัดไว)</label><select id="editstyle"><option value="hype">ไฮป์: ป้ายสไลด์เงา 3D</option><option value="anime">อนิเมะ: impact frame, เส้นความเร็วมังงะ, ป้ายระเบิดดาว, RGB split</option></select>
+    <div class="row">
+      <div><label>สไตล์ hook เปิดคลิป</label><select id="hookstyle">
+        <option value="question">คำถามโดนใจ (เคยเป็นแบบนี้ไหม…)</option>
+        <option value="pov">POV สถานการณ์ในชีวิตจริง</option>
+        <option value="shock">เซอร์ไพรส์ / พลิกความคาดหวัง</option>
+        <option value="stop">สั่งหยุดเลื่อน (อย่าเพิ่งเลื่อน…)</option>
+        <option value="problem">ปัญหา → ทางแก้</option></select></div>
+      <div><label>แบบพาดหัว</label><select id="hlstyle">
+        <option value="keyword">เน้นคำสำคัญ (คำเด็ดเหลืองตัวยักษ์)</option>
+        <option value="qa">คำถาม + คำตอบ (Mitr เอียง)</option>
+        <option value="classic">แบบเดิม (เหลืองเรียบ)</option></select></div>
+    </div>
+    <label>พาดหัวบนจอ 3 วินาทีแรก — รูปแบบ: เกริ่น | ประโยคหลัก [คำเด็ด] | ประโยคตอบ</label>
+    <input type="text" id="hooktext" maxlength="140" placeholder="สายครัวต้องดู | สับกระเทียมทีไร [มือเหม็น]ทุกที | ให้เครื่องสับแทน!">
+    <div id="hookchoices" class="small" style="margin-top:6px"></div>
+    <label class="chk"><input type="checkbox" id="anim" checked> แอนิเมชันเด้ง/สั่น + เสียงป๊อป</label>
+    <label class="chk"><input type="checkbox" id="cta" checked> ปิดท้ายด้วยการ์ด "กดตะกร้าเลย!" + รูปสินค้า + เสียงติ๊ง</label>
+    <label class="chk"><input type="checkbox" id="humor" checked> แทรกมุกตลกระหว่างขาย ให้คนจำสินค้าได้</label>
+    <label>แคปชันโพสต์</label><textarea id="caption" rows="3"></textarea>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">3</span>คลิปภาพ</h2>
+    <p class="hint">ให้ meta.ai สร้างวิดีโอในบัญชีคุณ หรืออัปโหลดคลิปสินค้าเอง ติ๊กคลิปที่จะใช้ (เรียงตามลำดับที่ติ๊ก) ถ้าสั้นกว่าเสียง ระบบจะวนคลิปให้</p>
+    <label>พรอมต์วิดีโอ — 1 บรรทัด = 1 ช็อต เรียงตามลำดับในคลิป (อังกฤษได้ผลดีกว่า)</label><textarea id="vprompt" rows="5"></textarea>
+    <div class="row">
+      <div><label>คำนำหน้าพรอมต์ที่ส่ง meta.ai</label><input type="text" id="prefix" value="Animate: "></div>
+      <div><label>รอบต่อช็อต</label><input type="number" id="count" value="1" min="1" max="5"></div>
+    </div>
+    <div class="row">
+      <div><label>สไตล์ภาพ</label><select id="imgstyle">
+        <option value="handheld smartphone UGC review footage, natural daylight, real everyday home setting, slight natural camera shake, authentic and unpolished">รีวิวมือถือ (UGC ดูจริง)</option>
+        <option value="clean commercial studio product shot, soft key light, seamless pastel backdrop, crisp focus, premium advertising look">สตูดิโอโฆษณา</option>
+        <option value="cinematic, shallow depth of field, warm golden-hour light, subtle film grain, smooth gimbal movement">ภาพยนตร์</option>
+        <option value="minimal pastel aesthetic, soft shadows, bright airy Korean lifestyle vlog look">มินิมอลพาสเทล</option>
+        <option value="stylized 3D animated film look, soft rounded shapes, bright cheerful colors">การ์ตูน 3D</option>
+        <option value="Japanese anime illustration style, cel shading, vibrant colors">อนิเมะ</option>
+        <option value="">ไม่กำหนด</option></select></div>
+      <div><label>นายแบบ/นางแบบ (คนเดิมทุกช็อต · จัดการได้ในการ์ด 👥)</label><select id="lockpreset" onchange="modelPick()"><option value="">ไม่ล็อก</option></select></div>
+    </div>
+    <label>รายละเอียดตัวละครที่ล็อก (แก้เองได้ ภาษาอังกฤษ)</label><input type="text" id="lock">
+    <label class="chk"><input type="checkbox" id="useimg"> แนบรูปสินค้าไปด้วย (ทำวิดีโอจากรูป)</label>
+    <div class="btns">
+      <button class="acc" onclick="genVideo()">สร้างวิดีโอใน meta.ai</button>
+      <button class="ghost" onclick="task('grab',{},r=>{setClips(r.clips);say('ดึงมา '+r.saved+' คลิป')})" title="กดเจนเองในหน้าต่าง Chrome แล้วกดปุ่มนี้">ดึงวิดีโอจากหน้า meta.ai</button>
+    </div>
+    <div class="drop" id="drop" onclick="document.getElementById('vfile').click()">ลากคลิปมาวาง หรือคลิกเพื่ออัปโหลด (MP4 · MOV · WEBM)</div>
+    <input type="file" id="vfile" accept="video/*" multiple hidden onchange="upClips(this.files)">
+    <div class="clips" id="clips"></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="n">4</span>เสียงและซับ</h2>
+    <div class="row">
+      <div><label>เสียงพากย์ (ElevenLabs / Google)</label><select id="voice"></select></div>
+      <div><label>เสียงเดิมของคลิป</label>
+        <select id="keep"><option value="0">ปิด</option><option value="0.12" selected>เบาๆ ใต้เสียงพากย์</option><option value="0.3">ดังขึ้น</option></select></div>
+    </div>
+    <label>สไตล์การพูด (เฉพาะเสียง Google — เหมือนช่อง Style instructions ใน AI Studio)</label>
+    <input type="text" id="vstyle" placeholder="เช่น พูดภาษาไทยแบบสดใส ตื่นเต้น เหมือนแม่ค้ารีวิวของ จังหวะเร็ว">
+    <div class="row3">
+      <div><label>ตำแหน่งซับ</label><select id="subpos"><option value="bottom">ล่าง</option><option value="middle">กลาง</option><option value="top">บน</option></select></div>
+      <div><label>ขนาดซับ</label><input type="number" id="subsize" value="76" min="40" max="120"></div>
+      <div><label>สไตล์</label><select id="substyle"><option value="outline">ขอบดำ</option><option value="box">กล่องดำ</option></select></div>
+    </div>
+    <div class="row">
+      <div><label>ฟอนต์</label><select id="font"><option>Leelawadee UI</option><option>Tahoma</option></select></div>
+      <div><label>สีซับ</label><select id="color"><option value="&H00FFFFFF">ขาว</option><option value="&H0000E5FF">เหลือง</option></select></div>
+    </div>
+  </div>
+</section>
+
+<aside>
+  <div class="card">
+    <h2>ผลลัพธ์</h2>
+    <div class="preview" id="preview">ยังไม่มีคลิป</div>
+    <div class="btns">
+      <button class="acc" id="renderBtn" onclick="render()" style="flex:1">พากย์ + ใส่ซับ + ตัดต่อ</button>
+      <button class="ghost" onclick="rehook()" title="ใช้เสียงและภาพเดิม เปลี่ยนแค่พาดหัว/การ์ดท้าย (~15 วินาที)">เปลี่ยนพาดหัว</button>
+    </div>
+    <div class="btns" id="dl"></div>
+    <p class="small">พากย์ใช้เครดิต ElevenLabs ตามจำนวนตัวอักษร บรรทัดที่ไม่ได้แก้จะใช้เสียงเดิมซ้ำ ไม่เสียเครดิตใหม่</p>
+    <div id="status"></div>
+    <div class="history" id="history"></div>
+  </div>
+</aside>
+</main>
+<div id="dramamain" style="display:none;max-width:1180px;margin:0 auto;padding:24px 20px 80px">
+  <div class="card" style="border-color:#b8325a">
+    <h2><span class="n" style="background:#b8325a">🎬</span>ละครสั้น (ซีรีส์ ตอนละ ~2 นาทีครึ่ง)</h2>
+    <p class="hint">ตัวละครเดิมทุกตอน · meta.ai เขียนบทต่อจากเรื่องที่ผ่านมา แล้วทำทีละช็อต ตัวละครพูดไทยเอง ·
+      งานคลิปขายของได้คิวก่อนเสมอ ละครจะทำต่อทีละขั้นตอนเมื่อเครื่องว่าง (ราว 1 นาทีต่อช็อต) ·
+      ตัวละครและรูปหน้าจัดการที่แท็บ 🛒 การ์ด 👥 (ตัวละครที่ไม่มีรูป ระบบสร้างหน้าให้เอง)</p>
+    <div class="row">
+      <div><label>ซีรีส์</label><select id="dser" onchange="dramaShow()"><option value="">—</option></select></div>
+      <div style="display:flex;align-items:flex-end;gap:8px"><button class="ghost" onclick="$('dnew').style.display='block'">+ ซีรีส์ใหม่</button></div>
+    </div>
+    <div id="dnew" style="display:none;margin-top:12px;padding:14px;border:1px dashed var(--line);border-radius:12px">
+      <div class="row">
+        <div><label>ชื่อเรื่อง</label><input type="text" id="dtitle" placeholder="เช่น ดาบพิฆาตใต้แสงจันทร์"></div>
+        <div><label>แนวภาพ</label><select id="dstyle">
+          <option value="cinematic Thai short drama look, realistic, natural lighting">ละครไทยยุคปัจจุบัน</option>
+          <option value="ancient Chinese wuxia drama, cinematic, misty mountains, lanterns, flowing robes in the wind, dramatic martial arts movie lighting, realistic live-action">ซีรีส์จีนกำลังภายใน</option>
+          <option value="Korean romance drama look, soft dreamy lighting, pastel tones, cinematic, realistic">ซีรีส์เกาหลีโรแมนติก</option>
+          <option value="Thai horror drama, dark moody lighting, old Thai house at night, cinematic, realistic">ผี/สยองขวัญไทย</option></select></div>
+      </div>
+      <label>โลก/แนวเรื่องหลัก (ใช้ทุกตอน)</label>
+      <textarea id="dworld" rows="3" placeholder="ปูโลก ความขัดแย้งหลัก เป้าหมายของตัวเอก"></textarea>
+      <div class="row3">
+        <div><label>สำนวนบทพูด</label><select id="dspeech">
+          <option value="ภาษาพูดธรรมชาติแบบละครไทย">ละครไทย</option>
+          <option value="สำนวนซีรีส์จีนกำลังภายในพากย์ไทย ใช้ ข้า เจ้า ท่าน ประโยคสั้น ทรงพลัง">จีนกำลังภายในพากย์ไทย</option>
+          <option value="สำนวนซีรีส์เกาหลีพากย์ไทย นุ่มนวล อบอุ่น">เกาหลีพากย์ไทย</option></select></div>
+        <div><label>ช็อตต่อตอน (~9 วิ/ช็อต · 16 ≈ 2:30)</label><input type="number" id="dshots" value="16" min="4" max="20"></div>
+        <div></div>
+      </div>
+      <label>ตัวละคร (รหัส · ชื่อในเรื่อง · บทบาท/นิสัย · หน้าจากคลังนายแบบ)</label>
+      <div id="dcast"></div>
+      <div class="btns"><button class="ghost" onclick="dramaCastRow()">+ ตัวละคร</button>
+        <button class="acc" style="background:#b8325a" onclick="dramaCreate()">สร้างซีรีส์</button></div>
+    </div>
+    <div id="dview" style="margin-top:14px"></div>
+    <div id="dstatus" class="small" style="margin-top:8px;white-space:pre-wrap"></div>
+  </div>
+</div>
+<script>
+let JOB = null, CLIPS = [], SEL = [], busy = false;
+const $ = id => document.getElementById(id);
+const api = (u, o) => fetch(u, o).then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j; });
+const post = (u, b) => api(u, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(b)});
+function say(m, err){ $('status').textContent = m; $('status').className = err ? 'err' : ''; }
+const field = id => $(id).value.trim();
+
+function saveForm(){ try{ const o={}; ['product','details','seconds','tone','link','script','caption','vprompt','prefix','count','voice','vstyle','story','hookstyle','hooktext','hlstyle','imgstyle','editstyle','lockpreset','lock','keep','subpos','subsize','substyle','font','color'].forEach(k=>o[k]=$(k).value); o.sel=SEL; localStorage.setItem('ac:'+JOB, JSON.stringify(o)); localStorage.setItem('ac:last', JOB);}catch(e){} }
+function loadForm(){ try{ const o = JSON.parse(localStorage.getItem('ac:'+JOB)||'null'); if(!o) return; for(const k in o) if($(k) && o[k]!=null) $(k).value=o[k]; SEL=o.sel||[]; }catch(e){} try{ syncModel(); }catch(e){} }
+document.addEventListener('input', () => { saveForm(); lineInfo(); });
+
+async function task(kind, args, done){
+  if (busy) return say('รองานก่อนหน้าเสร็จก่อน');
+  busy = true; document.querySelectorAll('button').forEach(b => b.disabled = true);
+  say('กำลังทำงาน…');
+  try{
+    const {task:id} = await post('/api/task', {kind, job:JOB, ...args});
+    for(;;){
+      await new Promise(r => setTimeout(r, 1200));
+      const t = await api('/api/task/'+id);
+      if (t.log.length) say(t.log[t.log.length-1] + '…');
+      if (t.status === 'done'){ say('เสร็จแล้ว'); done && done(t.result); break; }
+      if (t.status === 'error'){ say(t.error, true); break; }
+    }
+  }catch(e){ say(e.message, true); }
+  busy = false; document.querySelectorAll('button').forEach(b => b.disabled = false);
+}
+
+// Run one task and resolve with its result (null on error); used by the auto chain.
+function step(kind, args){ return new Promise(res => { let out = null; task(kind, args, r => out = r).then(() => res(out)); }); }
+
+async function pullShopee(){
+  if(!field('shopurl')) { say('วางลิงก์ Shopee ก่อน', true); return null; }
+  const src = $('source').value;
+  await newJob();  // each product gets its own job folder
+  const r = await step('shopee', {url:field('shopurl'), take_videos: src !== 'meta'});
+  if(!r) return null;
+  $('product').value = r.title || '';
+  // No price: Shopee's API price often differs from the live promo price buyers see.
+  $('details').value = ((r.description || '').slice(0, 800) + (r.social ? '\n' + r.social : '')).trim();
+  const link = r.affiliate || '';
+  $('afflink').value = link || ('แปลงไม่ได้: ' + (r.affiliate_error || ''));
+  $('link').value = link;
+  if (r.images.length){ $('imgok').textContent = '✓ รูปจาก Shopee'; $('useimg').checked = true; }
+  // Shopee often serves the same video in several resolutions; the first is the sharpest, so use only that.
+  setClips(r.clips); SEL = r.clips.filter(c => c.startsWith('shopee_')).slice(0, 1); setClips(r.clips); saveForm();
+  say(`ได้สินค้า: ${r.title}\nวิดีโอร้านค้า ${r.videos.length} ตัว · ` + (link ? 'ลิงก์ของคุณ ' + link : 'ยังแปลงลิงก์ไม่ได้: ' + r.affiliate_error), !link);
+  return r;
+}
+
+async function autoAll(){
+  const r = await pullShopee(); if(!r) return;
+  const src = $('source').value;
+  if(!await step('script', {model_id:+$('lockpreset').value||0, story:$('story').value, hook:$('hookstyle').value, humor:$('humor').checked, product:field('product'), details:field('details'), seconds:field('seconds'), tone:field('tone'), use_image:true}).then(s => {
+      if(!s) return false; $('script').value = s.script; $('hooktext').value = s.hook || ''; showHooks(s.hooks); $('vprompt').value = s.prompt || '';
+      $('caption').value = (s.caption || '') + (field('link') ? '\n\n🛒 ' + field('link') : ''); saveForm(); lineInfo(); return true; })) return;
+  const haveShopee = SEL.some(c => c.startsWith('shopee_'));
+  if (src === 'meta' || src === 'both' || !haveShopee){
+    const v = await step('video', {lock:field('lock'), model_id:+$('lockpreset').value||0, vstyle:$('imgstyle').value, prompt:field('vprompt'), prefix:$('prefix').value, count:1, use_image:true});
+    if(!v) return;
+    const fresh = v.new || [];
+    setClips(v.clips); SEL = (src === 'both' ? SEL.concat(fresh) : fresh.length ? fresh : SEL); setClips(v.clips);
+  }
+  render();
+}
+
+
+function showHooks(list){
+  const box = $('hookchoices'); box.innerHTML = '';
+  (list || []).forEach((hk, i) => {
+    const b = document.createElement('button'); b.className = 'ghost'; b.style.cssText = 'margin:3px 6px 0 0;padding:6px 10px;font-weight:500';
+    b.textContent = `${'ABC'[i]}: ${hk}`; b.onclick = () => { $('hooktext').value = hk; saveForm(); say('เลือกพาดหัว ' + 'ABC'[i]); };
+    box.appendChild(b);
+  });
+  if (list && list.length) box.insertAdjacentHTML('afterbegin', '<div>เลือกพาดหัว (คลิกเพื่อใช้):</div>');
+}
+function rehook(){
+  task('rehook', {hook_text:field('hooktext'), hl_style:$('hlstyle').value, anim:$('anim').checked, cta:$('cta').checked,
+    keep_original:+$('keep').value, sub:{position:$('subpos').value, size:+$('subsize').value, box:$('substyle').value==='box', font:$('font').value, color:$('color').value}},
+    r => { show(r.file); history(); });
+}
+
+function genScript(){
+  if(!field('product')) return say('ใส่ชื่อสินค้าก่อน', true);
+  task('script', {model_id:+$('lockpreset').value||0, story:$('story').value, hook:$('hookstyle').value, humor:$('humor').checked, product:field('product'), details:field('details'), seconds:field('seconds'), tone:field('tone'), use_image:$('useimg').checked}, r => {
+    $('script').value = r.script; $('hooktext').value = r.hook || ''; showHooks(r.hooks); $('vprompt').value = r.prompt || $('vprompt').value;
+    $('caption').value = (r.caption || '') + (field('link') ? '\n\n🛒 ' + field('link') : '');
+    saveForm(); lineInfo();
+  });
+}
+function genVideo(){
+  if(!field('vprompt')) return say('ใส่พรอมต์วิดีโอก่อน (หรือให้ meta.ai เขียนบทก่อน จะได้พรอมต์มาด้วย)', true);
+  task('video', {lock:field('lock'), model_id:+$('lockpreset').value||0, vstyle:$('imgstyle').value, prompt:field('vprompt'), prefix:$('prefix').value, count:+field('count')||1, use_image:$('useimg').checked}, r => { setClips(r.clips); if (r.new && r.new.length) { SEL = r.new.slice(); setClips(r.clips); saveForm(); } say('ได้คลิปใหม่ '+r.saved+' คลิป (ติ๊กเรียงตามช็อตให้แล้ว)'); });
+}
+function lineInfo(){
+  const l = $('script').value.split('\n').filter(s=>s.trim());
+  const chars = l.join('').length;
+  $('lineinfo').textContent = l.length ? `${l.length} บรรทัด · ${chars} ตัวอักษร (≈ ${Math.round(chars/11)} วินาที)` : '';
+}
+function setClips(list){
+  CLIPS = list; SEL = SEL.filter(c => list.includes(c));
+  if (!SEL.length) SEL = list.slice();
+  const box = $('clips'); box.innerHTML = '';
+  list.forEach(c => {
+    const d = document.createElement('div'); const i = SEL.indexOf(c);
+    d.className = 'clip' + (i >= 0 ? ' on' : '');
+    d.innerHTML = `<video src="/files/${JOB}/clips/${encodeURIComponent(c)}" muted loop playsinline onmouseenter="this.play()" onmouseleave="this.pause()"></video>
+      <span class="tick">${i >= 0 ? '✓ '+(i+1) : 'ใช้'}</span><span class="x" title="ลบ">×</span>`;
+    d.querySelector('.tick').onclick = () => { const k = SEL.indexOf(c); k >= 0 ? SEL.splice(k,1) : SEL.push(c); setClips(CLIPS); saveForm(); };
+    d.querySelector('.x').onclick = async () => { if(!confirm('ลบคลิปนี้?')) return; setClips((await post('/api/clip-remove/'+JOB,{name:c})).clips); };
+    box.appendChild(d);
+  });
+}
+async function upClips(files){
+  for (const f of files){ const fd = new FormData(); fd.append('file', f); say('อัปโหลด '+f.name);
+    try{ setClips((await api('/api/upload/'+JOB, {method:'POST', body:fd})).clips); }catch(e){ say('อัปโหลดไม่ได้: '+e.message, true); } }
+  say('อัปโหลดเสร็จ');
+}
+async function upImage(f){ if(!f) return; const fd = new FormData(); fd.append('file', f);
+  await api('/api/upload/'+JOB+'?kind=image', {method:'POST', body:fd}); $('imgok').textContent = '✓ แนบแล้ว'; $('useimg').checked = true; }
+const drop = $('drop');
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); upClips(e.dataTransfer.files); };
+
+function render(){
+  if(!SEL.length) return say('ติ๊กเลือกคลิปภาพอย่างน้อย 1 คลิป', true);
+  if(!field('script')) return say('ยังไม่มีบท', true);
+  const box = $('substyle').value === 'box';
+  task('render', {motion:$('motion').checked ? ($('editstyle').value === 'anime' ? 'anime' : true) : false, story:$('story').value, hl_style:$('hlstyle').value, anim:$('anim').checked, cta:$('cta').checked, hook_text:field('hooktext'), clips:SEL, script:$('script').value, voice:$('voice').value, voice_style:$('vstyle').value, keep_original:+$('keep').value, caption:$('caption').value,
+    sub:{position:$('subpos').value, size:+$('subsize').value, box, font:$('font').value, color:$('color').value}}, r => { show(r.file); credits(); history(); });
+}
+function show(file){
+  const u = `/files/${JOB}/${file}`;
+  $('preview').innerHTML = `<video src="${u}" controls autoplay playsinline></video>`;
+  $('dl').innerHTML = `<a href="${u}" download><button class="ghost">ดาวน์โหลด MP4</button></a>
+    <button class="ghost" onclick="navigator.clipboard.writeText($('caption').value).then(()=>say('คัดลอกแคปชันแล้ว'))">คัดลอกแคปชัน</button>`;
+}
+async function credits(){ try{ const c = await api('/api/credits'); $('credits').textContent = `เครดิตเสียง เหลือ ${(c.limit-c.used).toLocaleString()} ตัวอักษร`; }catch(e){ $('credits').textContent = 'เช็กเครดิตไม่ได้'; } }
+async function voices(){ try{ const v = await api('/api/voices'); const keep = $('voice').value;
+  $('voice').innerHTML = v.map(x => `<option value="${x.id}">${x.name}${x.gender ? ' · '+(x.gender==='female'?'หญิง':x.gender==='male'?'ชาย':x.gender) : ''}</option>`).join('');
+  if (keep) $('voice').value = keep; loadForm();
+  try{ if (!localStorage.getItem('ac:metadefault')) { $('voice').value = 'meta'; localStorage.setItem('ac:metadefault','1'); saveForm(); } }catch(e){}
+  if (typeof libLoad === 'function') libLoad(); }catch(e){ say('โหลดรายชื่อเสียงไม่ได้: '+e.message, true); } }
+async function history(){ const j = await api('/api/jobs');
+  $('history').innerHTML = '<p class="small" style="margin:14px 0 4px">คลิปที่ทำไว้</p>' + j.filter(x=>x.finals.length).slice(0,10).map(x =>
+    x.finals.map(f => `<a href="#" onclick="openJob('${x.job}','${f}');return false">${x.job.slice(0,13)} · ${f}</a>`).join('')).join(''); }
+async function openJob(job, file){ JOB = job; await loadJob(); if(file) show(file); }
+async function loadJob(){
+  $('jobpill').textContent = 'งาน ' + JOB; loadForm();
+  const j = await api('/api/job/'+JOB); setClips(j.clips);
+  if (j.image) $('imgok').textContent = '✓ แนบแล้ว';
+  if (j.finals.length) show(j.finals[j.finals.length-1]); else { $('preview').innerHTML='ยังไม่มีคลิป'; $('dl').innerHTML=''; }
+  lineInfo(); saveForm();
+}
+async function newJob(){ JOB = (await post('/api/job', {})).job; ['product','details','link','script','caption','vprompt'].forEach(k=>$(k).value=''); $('imgok').textContent=''; SEL=[]; await loadJob(); }
+
+// ---------- catalog ----------
+let CSTATUS = '', CSEL = new Set(), CTIMER = null;
+const CTABS = [['', 'ทั้งหมด'], ['ใหม่', 'ยังไม่ดึง'], ['ดึงแล้ว', 'ดึงแล้ว'], ['picked', 'ติ๊กไว้'], ['ทำคลิปแล้ว', 'ทำคลิปแล้ว'], ['โพสต์แล้ว', 'โพสต์แล้ว'], ['ดึงไม่ได้', 'ดึงไม่ได้'], ['ข้าม', 'ข้าม'], ['ลิงก์เสีย', 'ลิงก์เสีย']];
+async function catImport(){
+  const fd = new FormData(); fd.append('links', $('clinks').value);
+  if ($('ccsv').files[0]) fd.append('csv', $('ccsv').files[0]);
+  $('cstatus').textContent = 'กำลังนำเข้า (อ่านรหัสสินค้าจากลิงก์)…';
+  try{ const r = await api('/api/catalog/import', {method:'POST', body:fd});
+    $('cstatus').textContent = `นำเข้าใหม่ ${r.added} · อัปเดตของเดิม ${r.updated}` + (r.bad ? ` · ลิงก์อ่านไม่ได้ ${r.bad}` : '');
+    $('clinks').value = ''; $('ccsv').value = ''; catLoad();
+
+  }catch(e){ $('cstatus').textContent = 'นำเข้าไม่ได้: ' + e.message; }
+}
+async function catHarvest(retry){ await post('/api/catalog/harvest', {retry, affiliate:$('caff').checked}); setTimeout(catLoad, 800); }
+async function catAutopick(){
+  const r = await post('/api/catalog/autopick', {min_rating:+$('cminr').value, min_sold:+$('cmins').value, min_commission:+$('cminc').value, top:+$('ctop').value});
+  $('cstatus').textContent = `ระบบติ๊กให้ ${r.picked} ตัว`; CSTATUS = 'picked'; catLoad();
+}
+async function catMark(what, on){
+  if (!CSEL.size) return $('cstatus').textContent = 'เลือกแถวในตารางก่อน (ช่องสี่เหลี่ยมหน้าแถว)';
+  await post('/api/catalog/mark', {ids:[...CSEL], what, on}); CSEL.clear(); catLoad();
+}
+async function catMake(){
+  try{ const r = await post('/api/catalog/make', {settings:batchSettings(), name:field('bname')});
+    $('cstatus').textContent = `เริ่มทำคลิป ${r.count} ตัว · ดูความคืบหน้าในการ์ด 📦 ด้านล่าง`;
+    await loadBatches(); $('bpick').value = r.id; showBatch(r.id);
+  }catch(e){ $('cstatus').textContent = 'เริ่มไม่ได้: ' + e.message; }
+}
+function catTick(id, on){ on ? CSEL.add(id) : CSEL.delete(id); }
+function catAll(on){ document.querySelectorAll('#ctable input[data-id]').forEach(c => { c.checked = on; catTick(c.dataset.id, on); }); }
+async function catLoad(){
+  clearTimeout(CTIMER);
+  let r; try{ r = await api(`/api/catalog?status=${encodeURIComponent(CSTATUS)}&sort=${$('csort').value}&q=${encodeURIComponent(field('cq'))}`); }catch(e){ return; }
+  const c = r.counts, total = Object.entries(c).filter(([k]) => k !== 'picked').reduce((a, [, v]) => a + v, 0);
+  $('ctabs').innerHTML = CTABS.map(([k, n]) => `<button class="${k===CSTATUS?'on':''}" onclick="CSTATUS='${k}';catLoad()">${n} ${k ? (c[k]||0) : total}</button>`).join('');
+  if (r.running || r.paused || r.task_error) $('cstatus').textContent = (r.running ? 'กำลังดึงข้อมูล…\n' : '')
+    + (r.paused ? `⚠ รอคุณ: ${r.paused}\nทำในหน้าต่าง Chrome แล้วกด "ดึงข้อมูลสินค้า" อีกครั้ง\n` : '')
+    + (r.task_error ? 'ผิดพลาด: ' + r.task_error + '\n' : '') + r.log.join('\n');
+  const esc = s => String(s ?? '').replace(/[<>&"]/g, ch => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[ch]));
+  const n = v => v == null ? '–' : Number(v).toLocaleString();
+  $('ctable').innerHTML = r.rows.length ? '<table class="ctbl"><tr><th><input type="checkbox" onchange="catAll(this.checked)"></th><th></th><th>สินค้า</th><th class="num">คะแนน</th><th class="num">ขาย</th><th class="num">ค่าคอม</th><th>สถานะ</th></tr>' + r.rows.map(p => {
+    const img = p.n_images ? `<img loading="lazy" src="/catalogfiles/${p.id}/product.jpg">` : '';
+    const cls = p.status==='ดึงแล้ว' ? 'ok' : (p.status==='ดึงไม่ได้' || p.status==='ลิงก์เสีย') ? 'bad' : p.status==='ทำคลิปแล้ว' ? 'run' : '';
+    const vid = p.video ? `<br><a href="/batchfiles/${p.video.replace(/\\/g,'/').split('/').map(encodeURIComponent).join('/')}" target="_blank">ดูคลิป</a>` : '';
+    return `<tr class="${p.picked?'pk':''}"><td><input type="checkbox" data-id="${p.id}" ${CSEL.has(p.id)?'checked':''} onchange="catTick('${p.id}',this.checked)"></td><td>${img}</td>`
+      + `<td><a href="${esc(p.url)}" target="_blank" style="color:var(--ink);text-decoration:none">${esc((p.title||p.url).slice(0,70))}</a><br><span class="small">${esc(p.shop_name||'')}${p.has_video?' · มีวิดีโอร้าน':''}${p.affiliate?' · มีลิงก์ของคุณ':''}${p.picked?' · ✓ ติ๊กไว้':''}</span>${p.error?`<span class="flag">${esc(p.error.slice(0,120))}</span>`:''}</td>`
+      + `<td class="num">${p.rating ?? '–'}${p.reviews?`<br><span class="small">${n(p.reviews)} รีวิว</span>`:''}</td><td class="num">${p.sold ? n(p.sold) : esc(p.sold_text||'–')}</td>`
+      + `<td class="num">${esc(p.commission||'–')}${p.commission_rate?`<br><span class="small">${esc(p.commission_rate)}</span>`:''}</td><td class="${cls}">${esc(p.status)}${vid}</td></tr>`;
+  }).join('') + '</table>' : '<p class="small" style="padding:12px">ยังไม่มีสินค้าในหมวดนี้</p>';
+  if (r.running) CTIMER = setTimeout(catLoad, 4000);
+}
+catLoad();
+
+// ---------- 📤 Reels posting ----------
+let PTIMER = null;
+const pesc = s => (s||'').replace(/[<>&"]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+async function postBatches(){
+  try{ const l = await api('/api/batches'); const cur = $('ppick').value;
+    $('ppick').innerHTML = '<option value="">—</option>' + l.filter(b => b.done).map(b => `<option value="${b.id}">${pesc(b.name)} (${b.done} คลิป)</option>`).join('');
+    $('ppick').value = cur || (l.find(b => b.done)||{}).id || ''; postLoad(); }catch(e){}
+  if(!$('pstart').value){ const d = new Date(Date.now() + 40*60000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    $('pstart').value = d.toISOString().slice(0,16); }
+}
+async function postLoad(){
+  clearTimeout(PTIMER);
+  const bid = $('ppick').value; if(!bid){ $('ptable').innerHTML=''; return; }
+  let r; try{ r = await api('/api/posts?batch=' + bid + '&page=' + ($('ppage').value || 1)); }catch(e){ return; }
+  const keep = {}; document.querySelectorAll('#ptable tr[data-i]').forEach(tr => keep[tr.dataset.i] = {
+    on: tr.querySelector('.pk').checked, name: tr.querySelector('.pn').value, cap: tr.querySelector('.pc').value });
+  $('pstatus').textContent = (r.running ? 'กำลังโพสต์…' : '') + (r.log.length ? '\n' + r.log.slice(-3).join('\n') : '')
+    + (r.task_error ? '\n⚠ ' + r.task_error : '');
+  $('ptable').innerHTML = '<table class="ctbl"><tr><th><input type="checkbox" onchange="postAll(this.checked)"></th><th>คลิป</th><th>ชื่อบนตะกร้า</th><th>แคปชัน</th><th>สถานะ</th></tr>' + r.items.map(it => {
+    const p = it.post, k = keep[it.idx] || {}, locked = p && ['ตั้งเวลาแล้ว','โพสต์แล้ว','เช็กในเพจ'].includes(p.status);
+    const st = p ? `${p.status}<br><span class="small">${p.when_at||''}</span>` + (p.error ? `<br><span class="small" style="color:#c33">${pesc(p.error.slice(0,120))}</span>` : '')
+      + (p.status==='ทดสอบผ่าน' ? `<br><a href="/batchfiles/${bid}/post_${String(it.idx+1).padStart(3,'0')}.png" target="_blank">ดูหน้าจอ</a>` : '')
+      + (p.fb_url ? `<br><a href="${pesc(p.fb_url)}" target="_blank">เปิด Reel</a> ${p.cart ? '🛒✓' : '🛒✗'}` : '')
+      + (['ok','exists'].includes(p.commented) ? '<br><span class="small">💬 คอมเมนต์ลิงก์แล้ว</span>'
+         : (p.commented||'').startsWith('err') ? `<br><span class="small" style="color:#c33">💬 ${pesc(p.commented.slice(5,90))}</span>` : '') : '—';
+    return `<tr data-i="${it.idx}"><td><input type="checkbox" class="pk" ${locked?'disabled':''} ${k.on?'checked':''}></td>
+      <td><a href="/batchfiles/${bid}/${encodeURIComponent(it.video)}" target="_blank">${it.idx+1}. ${pesc(it.title.slice(0,40))}</a></td>
+      <td><input class="pn" value="${pesc(k.name ?? (p ? p.link_name : it.link_name))}" style="width:130px"></td>
+      <td><textarea class="pc" rows="3" style="min-width:260px">${pesc(k.cap ?? (p ? p.caption : it.caption))}</textarea></td><td>${st}</td></tr>`; }).join('') + '</table>';
+  if (r.running) PTIMER = setTimeout(postLoad, 4000);
+}
+function postAll(on){ document.querySelectorAll('#ptable .pk:not(:disabled)').forEach(c => c.checked = on); }
+async function postGo(dry, now){
+  const bid = $('ppick').value; if(!bid) return $('pstatus').textContent = 'เลือกชุดงานก่อน';
+  let rows = [...document.querySelectorAll('#ptable tr[data-i]')].filter(tr => tr.querySelector('.pk').checked)
+    .map(tr => ({idx: +tr.dataset.i, link_name: tr.querySelector('.pn').value.trim(), caption: tr.querySelector('.pc').value.trim()}));
+  if(!rows.length) return $('pstatus').textContent = 'ติ๊กคลิปที่จะโพสต์ก่อน';
+  if (dry) rows = rows.slice(0, 1);
+  else if(now){ if(!confirm(`โพสต์ ${rows.length} คลิปลง Facebook ทันที?`)) return; }
+  else if(!confirm(`ตั้งเวลาโพสต์ ${rows.length} คลิปลง Facebook จริง เริ่ม ${$('pstart').value.replace('T',' ')} ห่างกัน ${$('pgap').value} นาที?`)) return;
+  try{
+    const q = await post('/api/posts/queue', {batch: bid, rows, start: $('pstart').value, gap: +$('pgap').value, day_from: $('pfrom').value, day_to: $('pto').value, now: !!now, page_id: +$('ppage').value || 1});
+    if(!q.ids.length) return $('pstatus').textContent = 'คลิปที่เลือกตั้งเวลา/โพสต์ไปแล้ว';
+    await post('/api/posts/run', {ids: q.ids, dry_run: dry, ai_label: $('pai').checked});
+    $('pstatus').textContent = dry ? 'กำลังทดสอบ (ไม่กดโพสต์)…' : 'กำลังตั้งเวลาโพสต์…';
+    setTimeout(postLoad, 1500);
+  }catch(e){ $('pstatus').textContent = 'ทำไม่ได้: ' + e.message; }
+}
+postBatches();
+
+// ---------- 👥 models + pages ----------
+let LIB = {models: [], pages: []};
+async function libLoad(){
+  try{ LIB = await api('/api/library'); }catch(e){ return setTimeout(libLoad, 1500); }  // page load fires many requests at once
+  const m = LIB.models, g = LIB.pages;
+  const vopts = [...$('voice').options].map(o => [o.value, o.text]);
+  $('mtable').innerHTML = '<table class="ctbl"><tr><th>รูปหน้า</th><th>ชื่อ</th><th>หน้าตา / การแต่งตัว (อังกฤษ)</th><th>โชว์หน้า</th><th>เสียงพากย์</th><th></th></tr>' + m.map(x =>
+    `<tr data-id="${x.id}"><td>${x.photo ? `<img src="/modelfiles/${x.photo}?${Date.now()}">` : ''}
+       <label class="small" style="cursor:pointer;color:var(--acc2)">${x.photo?'เปลี่ยนรูป':'+ รูปหน้า'}<input type="file" accept="image/*" style="display:none" onchange="libPhoto(${x.id}, this)"></label></td>
+     <td><input class="mn" value="${pesc(x.name)}" style="width:150px"></td>
+     <td><textarea class="ml" rows="2" style="min-width:300px">${pesc(x.look)}</textarea></td>
+     <td><input type="checkbox" class="mf" ${x.face?'checked':''}></td>
+     <td><select class="mv" style="max-width:170px"><option value="">ตามฟอร์ม</option>${vopts.filter(o => o[0]).map(o => `<option value="${pesc(o[0])}" ${o[0]===x.voice?'selected':''}>${pesc(o[1])}</option>`).join('')}</select></td>
+     <td><button class="ghost" onclick="libSave('model', this)">บันทึก</button> <button class="ghost" onclick="libDel('model', ${x.id})">ลบ</button></td></tr>`).join('') + '</table>';
+  $('gtable').innerHTML = '<table class="ctbl"><tr><th>ชื่อเรียก</th><th>ชื่อใน Facebook</th><th>วันละ</th><th>ตั้งแต่</th><th>ถึง</th><th></th></tr>' + g.map(x =>
+    `<tr data-id="${x.id}"><td><input class="gn" value="${pesc(x.name)}" style="width:130px"></td>
+     <td><input class="gf" value="${pesc(x.fb_name)}" style="width:150px"></td>
+     <td><input class="gd" type="number" min="1" value="${x.per_day||5}" style="width:60px"></td>
+     <td><input class="g0" type="time" value="${x.day_from||'10:00'}"></td><td><input class="g1" type="time" value="${x.day_to||'21:00'}"></td>
+     <td><button class="ghost" onclick="libSave('page', this)">บันทึก</button> ${x.id===1?'':`<button class="ghost" onclick="libDel('page', ${x.id})">ลบ</button>`}</td></tr>`).join('') + '</table>';
+  // model dropdown in the video settings
+  const cur = $('lockpreset').value;
+  // grouped: hands-only first, then presenters; drama cast stays out of product clips
+  const grp = (k, label) => { const xs = m.filter(x => (x.kind || (x.face ? 'presenter' : 'hands')) === k);
+    return xs.length ? `<optgroup label="${label}">` + xs.map(x => `<option value="${x.id}">${pesc(x.name)}</option>`).join('') + '</optgroup>' : ''; };
+  $('lockpreset').innerHTML = grp('hands', 'มือ (ไม่โชว์หน้า)') + grp('presenter', 'นายแบบ / นางแบบ') + '<option value="">ไม่ล็อก</option>';
+  $('lockpreset').value = cur; syncModel();
+  // page dropdown in 📤
+  const pc = $('ppage').value;
+  $('ppage').innerHTML = g.map(x => `<option value="${x.id}">${pesc(x.name)}</option>`).join('');
+  if (pc) $('ppage').value = pc;
+  pagePick(true);
+}
+function syncModel(){
+  // older saved forms stored the look text, not the model id: map it back to the model with that look
+  const sel = $('lockpreset'); if (!LIB.models.length) return;
+  if ([...sel.options].some(o => o.value && o.value === sel.value)) return;
+  const hit = LIB.models.find(x => x.look === $('lock').value);
+  if (hit) sel.value = hit.id; else if (!$('lock').value) sel.value = '';
+}
+function modelPick(){
+  const x = LIB.models.find(m => String(m.id) === $('lockpreset').value);
+  $('lock').value = x ? x.look : ''; saveForm();
+}
+function libAdd(kind){
+  const row = kind === 'model' ? {name:'นายแบบใหม่', look:'a Thai man in his 30s, short black hair, white shirt', face:1} : {name:'เพจใหม่', fb_name:''};
+  if (kind === 'page'){ const n = prompt('ชื่อเพจ (ตรงกับในเมนูสลับโปรไฟล์ของ Facebook)'); if(!n) return; row.name = row.fb_name = n.trim(); }
+  post('/api/library/' + kind, row).then(libLoad).catch(e => $('lstatus').textContent = e.message);
+}
+function libSave(kind, btn){
+  const tr = btn.closest('tr'), q = c => tr.querySelector(c);
+  const row = kind === 'model' ? {id:+tr.dataset.id, name:q('.mn').value, look:q('.ml').value, face:q('.mf').checked?1:0, voice:q('.mv').value}
+    : {id:+tr.dataset.id, name:q('.gn').value, fb_name:q('.gf').value, per_day:+q('.gd').value||5, day_from:q('.g0').value, day_to:q('.g1').value};
+  post('/api/library/' + kind, row).then(() => { $('lstatus').textContent = 'บันทึกแล้ว'; libLoad(); }).catch(e => $('lstatus').textContent = e.message);
+}
+async function libPhoto(id, inp){
+  const fd = new FormData(); fd.append('file', inp.files[0]);
+  try{ await api(`/api/library/model/${id}/photo`, {method:'POST', body:fd}); $('lstatus').textContent = 'บันทึกรูปแล้ว'; libLoad(); }
+  catch(e){ $('lstatus').textContent = 'อัปโหลดรูปไม่ได้: ' + e.message; }
+}
+function libDel(kind, id){
+  if (!confirm('ลบรายการนี้?')) return;
+  post(`/api/library/${kind}/${id}/delete`, {}).then(libLoad);
+}
+function pagePick(quiet){
+  const g = LIB.pages.find(x => String(x.id) === $('ppage').value); if(!g) return;
+  $('pfrom').value = g.day_from || '10:00'; $('pto').value = g.day_to || '21:00';
+  const [h0,m0] = $('pfrom').value.split(':').map(Number), [h1,m1] = $('pto').value.split(':').map(Number);
+  const span = (h1*60+m1) - (h0*60+m0), n = Math.max(1, g.per_day || 5);
+  $('pgap').value = n > 1 ? Math.floor(span / (n - 1)) : 24*60;
+  $('pgapnote').textContent = `${g.name}: วันละ ${n} คลิป · ระบบต่อคิวจากโพสต์ที่ตั้งเวลาไว้ล่าสุดของเพจนี้ให้เอง`;
+  if (!quiet) postLoad();
+}
+libLoad();
+
+// ---------- batch mode ----------
+let BATCH = null, BTIMER = null;
+function batchSettings(){
+  const voice = $('voice').value;
+  return {seconds:+field('seconds')||25, tone:field('tone'), hook:$('hookstyle').value, humor:$('humor').checked,
+    lock:field('lock'), model_id:+$('lockpreset').value||0, vstyle:$('imgstyle').value, prefix:$('prefix').value, source:$('source').value,
+    voice, voice_style:$('vstyle').value, keep_original:+$('keep').value,
+    fallback_voice: voice.startsWith('google:') ? 'deCz1h6mjB7HnY2xQz08' : '',
+    motion:$('motion').checked ? ($('editstyle').value === 'anime' ? 'anime' : true) : false, story:$('story').value, hl_style:$('hlstyle').value, anim:$('anim').checked, cta:$('cta').checked, ab3:$('ab3').checked,
+    sub:{position:$('subpos').value, size:+$('subsize').value, box:$('substyle').value==='box', font:$('font').value, color:$('color').value}};
+}
+async function batchCreate(){
+  const fd = new FormData();
+  fd.append('links', $('blinks').value); fd.append('settings', JSON.stringify(batchSettings()));
+  fd.append('name', field('bname')); fd.append('start_at', field('bstart')||'1'); fd.append('limit', field('blimit')||'0');
+  if ($('bcsv').files[0]) fd.append('csv', $('bcsv').files[0]);
+  try{
+    const r = await api('/api/batch', {method:'POST', body:fd});
+    await post('/api/batch/'+r.id+'/start', {});
+    $('bstatus').textContent = `เริ่มชุดงาน ${r.id} · ${r.count} สินค้า`;
+    await loadBatches(); $('bpick').value = r.id; showBatch(r.id);
+  }catch(e){ $('bstatus').textContent = 'เริ่มไม่ได้: ' + e.message; }
+}
+async function batchCtl(what){
+  if(!BATCH) return $('bstatus').textContent = 'เลือกชุดงานก่อน';
+  await post('/api/batch/'+BATCH+'/'+what, {}); showBatch(BATCH);
+}
+async function loadBatches(){
+  try{ const l = await api('/api/batches');
+    $('bpick').innerHTML = '<option value="">—</option>' + l.map(b => `<option value="${b.id}">${b.name} (${b.done}/${b.total})</option>`).join('');
+    if (BATCH) $('bpick').value = BATCH; }catch(e){}
+}
+async function showBatch(id){
+  BATCH = id; clearTimeout(BTIMER);
+  let b; try{ b = await api('/api/batch/'+id); }catch(e){ return; }
+  const done = b.items.filter(x => x.status==='เสร็จ').length;
+  $('bstatus').textContent = `${b.name} · เสร็จ ${done}/${b.items.length}` + (b.running ? ' · กำลังทำงาน' : ' · หยุดอยู่')
+    + (b.paused ? `\n⚠ รอคุณ: ${b.paused}` : '') + (b.log && b.log.length ? '\n' + b.log[b.log.length-1] : '')
+    + `\nไฟล์อยู่ที่ autoclip\\batches\\${b.id} (มี manifest.csv สำหรับขั้นโพสต์)`;
+  const esc = s => (s||'').replace(/[<>&]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
+  $('btable').innerHTML = '<table class="btbl"><tr><th>#</th><th>สินค้า</th><th>สถานะ</th><th>ผล</th></tr>' + b.items.map((it, i) => {
+    const cls = it.status==='เสร็จ' ? 'ok' : it.status==='ไม่สำเร็จ' ? 'bad' : (it.status==='รอคิว' || it.status==='หยุด') ? '' : 'run';
+    const flags = (it.flags||[]).map(f => `<span class="flag">⚑ ${esc(f)}</span>`).join('');
+    const ab = ['b','c'].map(k => it['video_'+k] ? ` · <a href="/batchfiles/${b.id}/${encodeURIComponent(it['video_'+k])}" target="_blank">${k.toUpperCase()}</a>` : '').join('');
+    const out = it.video ? `<a href="/batchfiles/${b.id}/${encodeURIComponent(it.video)}" target="_blank">ดูคลิป${ab ? ' A' : ''}</a>${ab} · <a href="/batchfiles/${b.id}/${encodeURIComponent(it.caption_file)}" target="_blank">แคปชัน</a>` : esc(it.error);
+    return `<tr><td>${i+1}</td><td>${esc((it.title||it.url).slice(0,60))}${it.commission ? `<br><span class="small">คอม ${esc(it.commission)}</span>` : ''}</td><td class="${cls}">${esc(it.status)}</td><td>${out}${flags}</td></tr>`;
+  }).join('') + '</table>';
+  if (b.running) BTIMER = setTimeout(() => showBatch(id), 4000); else loadBatches();
+}
+loadBatches();
+
+(async () => {
+  let last = null; try{ last = localStorage.getItem('ac:last'); }catch(e){}
+  if (last) { JOB = last; try{ await loadJob(); }catch(e){ await newJob(); } } else await newJob();
+  voices(); credits(); history();
+})();
+
+// ---------- 🎬 drama tab ----------
+let DSER = [], DTIMER = null;
+function setMode(m){
+  $('cartmain').style.display = m === 'drama' ? 'none' : '';
+  $('dramamain').style.display = m === 'drama' ? 'block' : 'none';
+  $('tabcart').className = m === 'drama' ? 'ghost' : ''; $('tabdrama').className = m === 'drama' ? '' : 'ghost';
+  try{ localStorage.setItem('ac:mode', m); }catch(e){}
+  if (m === 'drama') dramaLoad();
+}
+function dramaCastRow(v){
+  v = v || {};
+  const i = $('dcast').children.length, code = v.code || String.fromCharCode(65 + i);
+  const opts = (LIB.models || []).map(m => `<option value="${m.id}" ${m.id===v.model_id?'selected':''}>${pesc(m.name)}${m.photo?' 📷':''}</option>`).join('');
+  const d = document.createElement('div'); d.className = 'row3'; d.style.marginBottom = '6px';
+  d.innerHTML = `<div style="display:flex;gap:6px"><input class="dc" value="${code}" style="width:46px"><input class="dn" placeholder="ชื่อ" value="${pesc(v.name||'')}"></div>
+    <div><input class="dr" placeholder="บทบาท/นิสัย" value="${pesc(v.role||'')}"></div><div><select class="dm">${opts}</select></div>`;
+  $('dcast').appendChild(d);
+}
+async function dramaCreate(){
+  const cast = [...$('dcast').children].map(r => ({code: r.querySelector('.dc').value.trim(), name: r.querySelector('.dn').value.trim(),
+    role: r.querySelector('.dr').value.trim(), model_id: +r.querySelector('.dm').value})).filter(c => c.code && c.name);
+  try{
+    const sr = await post('/api/drama/series', {title: field('dtitle'), world: field('dworld'), cast, style: $('dstyle').value,
+      speech: $('dspeech').value, shots: +$('dshots').value, seconds: Math.round(+$('dshots').value * 9.5)});
+    $('dnew').style.display = 'none'; await dramaLoad(); $('dser').value = sr.id; dramaShow();
+  }catch(e){ $('dstatus').textContent = 'สร้างไม่ได้: ' + e.message; }
+}
+async function dramaLoad(){
+  try{ DSER = await api('/api/drama'); }catch(e){ return; }
+  const cur = $('dser').value;
+  $('dser').innerHTML = '<option value="">—</option>' + DSER.map(s => `<option value="${s.id}">${pesc(s.title)} (${s.episodes.length} ตอน)</option>`).join('');
+  $('dser').value = cur || (DSER[0] || {}).id || '';
+  if (!$('dcast').children.length){ dramaCastRow(); dramaCastRow(); }
+  dramaShow();
+}
+function dramaShow(){
+  clearTimeout(DTIMER);
+  const sr = DSER.find(s => s.id === $('dser').value);
+  if (!sr){ $('dview').innerHTML = ''; return; }
+  const pages = (LIB.pages || []).map(p => `<option value="${p.id}">${pesc(p.name)}</option>`).join('');
+  const cast = sr.cast.map(c => `${pesc(c.name)} (${c.code})`).join(' · ');
+  const rows = sr.episodes.map(e => {
+    const done = e.status === 'เสร็จ', base = `/dramafiles/${e.job}/`;
+    return `<tr><td>${e.n}</td><td>${pesc(e.title || e.idea || '')}</td>
+      <td>${pesc(e.status || '')}${e.busy ? ' ⏳' : ''}${e.duration ? `<br><span class="small">${e.duration} วิ</span>` : ''}
+        ${e.log && e.log.length ? `<br><span class="small">${pesc(e.log[e.log.length-1])}</span>` : ''}
+        ${e.error ? `<br><span class="small" style="color:#c33">${pesc(e.error.slice(0,140))}</span>` : ''}</td>
+      <td>${done ? `<a href="${base}final.mp4" target="_blank">ดูคลิป</a>${e.cover ? ` · <a href="${base}cover.jpg" target="_blank">ภาพปก</a>` : ''}` : ''}</td>
+      <td>${done ? `<select id="dp${e.n}">${pages}</select> <input type="datetime-local" id="dw${e.n}" title="เว้นว่าง = โพสต์ทันที">
+          <button class="ghost" onclick="dramaPost('${e.job}', ${e.n})">โพสต์</button>`
+        : (e.busy ? '' : `<button class="ghost" onclick="dramaEp(${e.n})">ทำต่อ</button>`)}</td></tr>`; }).join('');
+  $('dview').innerHTML = `<p class="small">ตัวละคร: ${cast}<br>แนวเรื่อง: ${pesc(sr.world)}</p>
+    <div class="ctbl-wrap"><table class="ctbl"><tr><th>ตอน</th><th>ชื่อตอน</th><th>สถานะ</th><th>ไฟล์</th><th>โพสต์ (ไม่มีตะกร้า)</th></tr>${rows}</table></div>
+    <label>ตอนต่อไป: อยากให้เกิดอะไร (เว้นว่าง = ให้ meta.ai เดินเรื่องต่อจากปมที่ค้าง)</label>
+    <div style="display:flex;gap:8px"><input type="text" id="didea" style="flex:1"><button class="acc" style="background:#b8325a" onclick="dramaEp()">ทำตอนต่อไป</button></div>`;
+  if (sr.episodes.some(e => e.busy)) DTIMER = setTimeout(dramaLoad, 5000);
+}
+async function dramaEp(n){
+  const sid = $('dser').value; if (!sid) return;
+  try{ const r = await post(`/api/drama/${sid}/episode`, n ? {n} : {idea: field('didea')});
+    $('dstatus').textContent = r.already ? 'ตอนนี้กำลังทำอยู่แล้ว' : `เข้าคิวตอนที่ ${r.n} แล้ว (คลิปขายของได้คิวก่อน)`; dramaLoad();
+  }catch(e){ $('dstatus').textContent = 'เริ่มไม่ได้: ' + e.message; }
+}
+async function dramaPost(job, n){
+  const when = $('dw' + n).value;
+  if (!confirm(when ? `ตั้งเวลาโพสต์ตอนที่ ${n} ${when.replace('T',' ')}?` : `โพสต์ตอนที่ ${n} ลงเพจทันที?`)) return;
+  try{ const r = await post('/api/drama/post', {job, page_id: +$('dp' + n).value, when});
+    $('dstatus').textContent = r.queued_only ? 'เข้าคิวโพสต์แล้ว (มีงานโพสต์อื่นอยู่ กด "ตั้งเวลาโพสต์ที่ติ๊ก"/รอ)' : 'กำลังโพสต์… ดูผลในแท็บ 🛒 การ์ด 📤';
+  }catch(e){ $('dstatus').textContent = 'โพสต์ไม่ได้: ' + e.message; }
+}
+try{ if (localStorage.getItem('ac:mode') === 'drama') setTimeout(() => setMode('drama'), 300); }catch(e){}
+</script>
+</body>
+</html>

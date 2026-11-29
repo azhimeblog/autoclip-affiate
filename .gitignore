@@ -1,0 +1,35 @@
+# --- personal data: never commit ---
+catalog.db
+catalog.db-*
+catalog/
+catalog_export.csv
+models/
+jobs/
+batches/
+series/
+tts-cache/
+.meta-profile/
+affiliate-debug.*
+*.wav
+*.mp4
+*.mp3
+
+# page images contain the presenters' faces; only the scripts that make them are shared
+page-assets/**
+!page-assets/make_cover.py
+!page-assets/make_bow.py
+
+# screenshots and scratch output
+*.png
+*.jpg
+!fonts/**
+
+# python / editor
+__pycache__/
+*.pyc
+.venv/
+.env
+.vscode/
+
+# sample captions with affiliate links
+luggage_*.txt

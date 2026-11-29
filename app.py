@@ -1,0 +1,704 @@
+# AutoClip — local tool: meta.ai (your account) writes the script and makes the video,
+# ElevenLabs voices it in Thai, ffmpeg burns subtitles and renders a 9:16 MP4.
+# Run: python app.py   then open http://127.0.0.1:5177
+import json, os, queue, threading, time, traceback, uuid
+
+from flask import Flask, abort, jsonify, request, send_from_directory
+
+import datetime as dt
+
+import auto, catalog, fb, library, meta, pipeline, posts, shopee
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+JOBS = os.path.join(HERE, "jobs")
+os.makedirs(JOBS, exist_ok=True)
+
+app = Flask(__name__, static_folder=None)
+class _TaskQueue:
+    """One worker, one Chrome. Cart-clip work goes first: drama tasks wait while anything else is queued, and a
+    drama episode runs one step at a time (re-queued after each), so a new batch never waits a whole episode."""
+    LOW = {"drama"}
+
+    def __init__(self):
+        self._q, self._n = queue.PriorityQueue(), 0
+
+    def put(self, t):
+        self._n += 1
+        self._q.put((1 if t["kind"] in self.LOW else 0, self._n, t))
+
+    def get(self):
+        return self._q.get()[2]
+
+
+tasks, q = {}, _TaskQueue()
+
+
+def job_dir(job):
+    if not job or not all(c.isalnum() or c == "-" for c in job):
+        abort(400)
+    d = os.path.join(JOBS, job)
+    os.makedirs(os.path.join(d, "clips"), exist_ok=True)
+    return d
+
+
+def clip_list(job):
+    d = os.path.join(job_dir(job), "clips")
+    return sorted((f for f in os.listdir(d) if f.lower().endswith((".mp4", ".mov", ".webm", ".m4v"))),
+                  key=lambda f: os.path.getmtime(os.path.join(d, f)))
+
+
+def image_path(job):
+    d = job_dir(job)
+    for f in os.listdir(d):
+        if f.startswith("product."):
+            return os.path.join(d, f)
+    return None
+
+
+def run_task(t):
+    a, job = t["args"], t["args"]["job"]
+    d = job_dir(job)
+    log = lambda m: t["log"].append(m)
+    kind = t["kind"]
+    if kind == "batch":
+        return auto.run(a["id"], log)
+    if kind == "comments":
+        return posts.comment_due(log, a.get("ids"))
+    if kind == "post":
+        return posts.run(a.get("ids"), a.get("dry_run", False), a.get("ai_label", True), log)
+    if kind == "drama":
+        import drama
+        return drama.step(d, a, log)  # one unit per turn; the worker re-queues it behind cart-clip work
+    if kind == "harvest":
+        return catalog.harvest(a.get("ids"), a.get("retry", False), a.get("affiliate", True), log)
+    if kind == "open":
+        return meta.open_browser()
+    if kind == "shopee":
+        log("อ่านลิงก์สินค้า")
+        shop, item = shopee.resolve(a["url"])
+        log("เปิดหน้าสินค้า Shopee")
+        info = shopee.product(shop, item)
+        info["affiliate"], info["affiliate_error"] = None, None
+        info["social"] = shopee.social_line(info)
+        log("แปลงเป็นลิงก์ Affiliate ของคุณ")
+        try:
+            info["affiliate"] = shopee.affiliate_link(info["url"])
+        except Exception as e:
+            info["affiliate_error"] = str(e)
+        if info["images"]:
+            for old in os.listdir(d):
+                if old.startswith("product."):
+                    os.remove(os.path.join(d, old))
+            try:
+                shopee.download(info["images"][0], os.path.join(d, "product.jpg"))
+            except Exception as e:
+                log(f"โหลดรูปสินค้าไม่ได้: {e}")
+        if a.get("take_videos", True):
+            for i, v in enumerate(info["videos"][:3]):
+                log(f"โหลดวิดีโอสินค้าจาก Shopee {i + 1}")
+                try:
+                    shopee.download(v, os.path.join(d, "clips", f"shopee_{item}_{i}.mp4"))
+                except Exception as e:
+                    log(f"โหลดวิดีโอไม่ได้: {e}")
+        json.dump(info, open(os.path.join(d, "shopee.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        info["clips"] = clip_list(job)
+        return info
+    if kind == "offers":
+        return {"items": shopee.product_links(a.get("page") or "https://affiliate.shopee.co.th/offer/product_offer")}
+    if kind == "peek":
+        return shopee.peek_video(a["url"], os.path.join(d, "peek"), int(a.get("seconds") or 40))
+    if kind == "affiliate":
+        return {"affiliate": shopee.affiliate_link(a["url"])}
+    if kind == "tts_fallback_test":  # pretend the Gemini API quota is full and voice through pipeline.google_tts
+        orig = pipeline._gapi
+
+        def full(path, body=None):
+            if "generateContent" in path:
+                raise RuntimeError("โควตา Gemini TTS ฟรีเต็มแล้ว (ทดสอบ)")
+            return orig(path, body)
+        pipeline._gapi = full
+        try:
+            return {"file": pipeline.google_tts(a["text"], a.get("voice") or "Puck", "ผู้ชายพูดเร็ว")}
+        finally:
+            pipeline._gapi = orig
+    if kind == "aistudio_tts":  # debug/test: speak a line through the AI Studio web page
+        import importlib, aistudio
+        importlib.reload(aistudio)
+        return {"file": aistudio.tts(a["text"], a.get("voice") or "Puck", os.path.join(d, "aistudio_test.wav"),
+                                     a.get("style", ""), log)}
+    if kind == "login":
+        if a.get("site") == "shopee":
+            return meta.login(["https://shopee.co.th/buyer/login", "https://affiliate.shopee.co.th/"])
+        if a.get("site") == "facebook":
+            return meta.login(["https://www.facebook.com/", "https://www.facebook.com/professional_dashboard/"])
+        if a.get("site") == "google":  # AI Studio web TTS: the fallback when the Gemini API quota is used up
+            return meta.login(["https://aistudio.google.com/generate-speech"])
+        return meta.login()
+    if kind == "shot":
+        meta.page().screenshot(path=os.path.join(d, "meta.png"))
+        return {"file": "meta.png"}
+    if kind == "fbswitch":
+        import importlib; importlib.reload(fb)
+        fb.switch_profile(a["name"], log)
+        return {"now": fb.current_profile(fb._tab())}
+    if kind == "fblook":
+        import importlib; importlib.reload(fb)  # debug task: pick up fb.py edits without a restart
+        return fb.look(os.path.join(d, "fb.png"), a.get("url"), a.get("clicks") or [], a.get("wait", 4))
+    if kind == "inspect":
+        p = meta.page()
+        p.screenshot(path=os.path.join(d, "meta.png"))
+        return {"url": p.url, "fields": p.evaluate("""() => [...document.querySelectorAll(
+            'textarea,input,[contenteditable],[role=textbox]')].map(e => ({tag: e.tagName, type: e.type,
+            role: e.getAttribute('role'), ce: e.getAttribute('contenteditable'), ph: e.placeholder ||
+            e.getAttribute('aria-placeholder') || e.getAttribute('aria-label'), vis: !!e.offsetParent,
+            w: e.offsetWidth, h: e.offsetHeight}))"""),
+                "links": p.evaluate("""() => [...document.querySelectorAll('a[href]')].slice(0, 40)
+                    .map(a => a.getAttribute('href') + ' | ' + a.innerText.trim().slice(0, 40))""")}
+    if kind == "script":
+        log("ส่งคำขอให้ meta.ai เขียนบท")
+        img = image_path(job) if a.get("use_image") else None
+        out = meta.write_script(a["product"], a.get("details", ""), int(a.get("seconds") or 30),
+                                a.get("tone") or "สนุก เป็นกันเอง", img, a.get("hook") or "question",
+                                a.get("humor", True), a.get("story") or "classic", auto._model_face(a))
+        json.dump(out, open(os.path.join(d, "script.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        return out
+    if kind == "video":
+        img = image_path(job) if a.get("use_image") else None
+        # One line of the prompt box = one shot; shots come back in order so they cut together in sequence.
+        shots = [s.strip(" -•*") for s in a["prompt"].splitlines() if s.strip(" -•*")]
+        rounds = int(a.get("count") or 1)
+        got, n = [], 0
+        for r in range(rounds):
+            for k, shot in enumerate(shots):
+                n += 1
+                log(f"สั่ง meta.ai สร้างช็อต {k + 1}/{len(shots)}" + (f" รอบ {r + 1}" if rounds > 1 else "") + " (ช็อตละ 1-2 นาที)")
+                # Same person and look in every shot; otherwise hands, skin, nails and sleeves change between scenes.
+                model = library.get("model", int(a["model_id"])) if a.get("model_id") else None
+                if model and a.get("lock") is not None:
+                    model = {**model, "look": a["lock"] or model["look"]}  # look edited in the form wins
+                elif not model and a.get("lock"):
+                    model = {"look": a["lock"], "face": 0}
+                full = library.shot_text(shot, model)
+                if a.get("vstyle"):
+                    full += f". Visual style: {a['vstyle']}"
+                got += meta.gen_video(full, os.path.join(d, "clips"), a.get("prefix", "Animate: "), img)
+        return {"saved": len(got), "new": [os.path.basename(g["file"]) for g in got], "clips": clip_list(job)}
+    if kind == "grab":
+        got = meta.grab_videos(os.path.join(d, "clips"))
+        return {"saved": len(got), "clips": clip_list(job)}
+    if kind == "render":
+        clips = [os.path.join(d, "clips", c) for c in a["clips"] if c in clip_list(job)]
+        if a.get("voice") == pipeline.META_VOICE:  # single clips have no spoken meta shots: narrate with Google
+            a["voice"] = "google:Puck"
+            log("คลิปเดี่ยวใช้เสียง meta.ai ไม่ได้ — พากย์ด้วย Google Puck แทน")
+        out = pipeline.render(d, clips, a["script"].splitlines(), a.get("voice") or pipeline.DEFAULT_VOICE,
+                              float(a.get("keep_original") or 0), a.get("sub") or {}, log,
+                              a.get("voice_style") or "", a.get("hook_text") or "", a.get("hl_style") or "keyword",
+                              a.get("anim", True), a.get("cta", True), a.get("story") or "classic",
+                              a.get("motion", True))
+        name = f"clip_{time.strftime('%Y%m%d_%H%M%S')}.mp4"
+        os.replace(out, os.path.join(d, name))
+        if a.get("caption"):
+            open(os.path.join(d, name[:-4] + ".txt"), "w", encoding="utf-8").write(a["caption"])
+        return {"file": name}
+    if kind == "rehook":
+        # Same voice and footage, different headline/end card: only the final overlay pass (~15 s).
+        if not os.path.exists(os.path.join(d, "base.mp4")):
+            raise RuntimeError("ต้องกด พากย์ + ใส่ซับ + ตัดต่อ ก่อนหนึ่งครั้ง")
+        name = f"clip_{time.strftime('%Y%m%d_%H%M%S')}.mp4"
+        log("ใส่พาดหัวใหม่")
+        pipeline.compose(d, name, a.get("hook_text") or "", a.get("hl_style") or "keyword", a.get("anim", True),
+                         a.get("cta", True), float(a.get("keep_original") or 0), a.get("sub") or {}, log)
+        if a.get("caption"):
+            open(os.path.join(d, name[:-4] + ".txt"), "w", encoding="utf-8").write(a["caption"])
+        return {"file": name}
+    raise ValueError(kind)
+
+
+def worker():
+    while True:
+        t = q.get()
+        t["status"] = "running"
+        import faulthandler, sys
+        # A stuck browser call hangs silently; dump every thread's stack to the log if a task runs too long.
+        faulthandler.dump_traceback_later({"batch": 3600, "harvest": 3600, "post": 3600, "drama": 3600, "fblook": 600, "fbswitch": 300, "video": 600, "render": 600}.get(t["kind"], 240), repeat=True, file=sys.stderr)
+        try:
+            res = run_task(t)
+            if isinstance(res, dict) and res.get("_next"):  # stepwise task (drama): yield the worker, continue later
+                t["status"], t["result"] = "queued", res
+                q.put(t)
+                continue
+            t["result"] = res
+            t["status"] = "done"
+        except Exception as e:
+            traceback.print_exc()
+            t["error"], t["status"] = str(e), "error"
+        finally:
+            faulthandler.cancel_dump_traceback_later()
+
+
+threading.Thread(target=worker, daemon=True).start()
+
+
+def comment_ticker():
+    """Every 10 min: when the worker is idle and a post has gone live without its cart-link comment, queue one."""
+    import datetime as dt
+    while True:
+        time.sleep(600)
+        try:
+            # a drama episode waits in the queue between steps for hours: it must not block comments
+            # (the comments task outranks drama in _TaskQueue anyway)
+            if any(t["status"] in ("queued", "running") and t["kind"] not in _TaskQueue.LOW for t in tasks.values()):
+                continue
+            now = (dt.datetime.now() - dt.timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M")
+            c = posts.db()
+            n = c.execute("SELECT COUNT(*) FROM posts WHERE status IN (?,?) AND COALESCE(commented,'')=''"
+                          " AND when_at<=?", (posts.P_DONE, posts.P_SCHED, now)).fetchone()[0]
+            c.close()
+            if n:
+                _queue("comments", {})
+        except Exception as e:
+            print("comment_ticker:", e, flush=True)
+
+
+threading.Thread(target=comment_ticker, daemon=True).start()
+
+
+@app.get("/")
+def index():
+    return send_from_directory(HERE, "index.html")
+
+
+@app.post("/api/job")
+def new_job():
+    job = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:4]
+    job_dir(job)
+    return {"job": job}
+
+
+@app.get("/api/jobs")
+def list_jobs():
+    out = []
+    for j in sorted(os.listdir(JOBS), reverse=True)[:30]:
+        d = os.path.join(JOBS, j)
+        finals = sorted(f for f in os.listdir(d) if f.startswith("clip_") and f.endswith(".mp4"))
+        out.append({"job": j, "finals": finals})
+    return jsonify(out)
+
+
+@app.get("/api/job/<job>")
+def get_job(job):
+    d = job_dir(job)
+    s = os.path.join(d, "script.json")
+    return {"clips": clip_list(job), "script": json.load(open(s, encoding="utf-8")) if os.path.exists(s) else None,
+            "image": bool(image_path(job)),
+            "finals": sorted(f for f in os.listdir(d) if f.startswith("clip_") and f.endswith(".mp4"))}
+
+
+@app.post("/api/task")
+def add_task():
+    a = request.get_json(force=True)
+    job_dir(a.get("job"))
+    tid = uuid.uuid4().hex[:8]
+    tasks[tid] = {"id": tid, "kind": a.pop("kind"), "args": a, "status": "queued", "log": [], "result": None, "error": None}
+    q.put(tasks[tid])
+    return {"task": tid}
+
+
+@app.get("/api/task/<tid>")
+def get_task(tid):
+    t = tasks.get(tid) or abort(404)
+    return {k: t[k] for k in ("id", "kind", "status", "log", "result", "error")}
+
+
+@app.post("/api/upload/<job>")
+def upload(job):
+    d = job_dir(job)
+    kind = request.args.get("kind", "clip")
+    f = request.files.get("file") or abort(400)
+    ext = os.path.splitext(f.filename or "")[1].lower()
+    if kind == "image":
+        if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+            abort(400)
+        for old in os.listdir(d):
+            if old.startswith("product."):
+                os.remove(os.path.join(d, old))
+        f.save(os.path.join(d, "product" + ext))
+        return {"ok": True}
+    if ext not in (".mp4", ".mov", ".webm", ".m4v"):
+        abort(400)
+    f.save(os.path.join(d, "clips", f"upload_{int(time.time() * 1000)}{ext}"))
+    return {"clips": clip_list(job)}
+
+
+@app.post("/api/clip-remove/<job>")
+def clip_remove(job):
+    name = request.get_json(force=True).get("name", "")
+    if name in clip_list(job):
+        os.remove(os.path.join(job_dir(job), "clips", name))
+    return {"clips": clip_list(job)}
+
+
+@app.get("/files/<job>/<path:name>")
+def files(job, name):
+    return send_from_directory(job_dir(job), name)
+
+
+@app.post("/api/batch")
+def batch_create():
+    """multipart: links (text), csv (file, optional), settings (JSON), name, start_at, limit."""
+    f = request.files.get("csv")
+    items = auto.parse_links(request.form.get("links", ""), f.read() if f else None)
+    start = max(0, int(request.form.get("start_at") or 1) - 1)
+    limit = int(request.form.get("limit") or 0)
+    items = items[start:start + limit] if limit else items[start:]
+    if not items:
+        return {"error": "ไม่พบลิงก์ Shopee"}, 400
+    b = auto.create(items, json.loads(request.form.get("settings") or "{}"), request.form.get("name", ""))
+    return {"id": b["id"], "count": len(items)}
+
+
+def _batch_running(bid):
+    return any(t["kind"] == "batch" and t["args"].get("id") == bid and t["status"] in ("queued", "running")
+               for t in tasks.values())
+
+
+@app.post("/api/batch/<bid>/start")
+def batch_start(bid):
+    auto.load(bid)
+    if _batch_running(bid):
+        return {"ok": True, "already": True}
+    tid = uuid.uuid4().hex[:8]
+    tasks[tid] = {"id": tid, "kind": "batch", "args": {"id": bid, "job": "batch"}, "status": "queued",
+                  "log": [], "result": None, "error": None}
+    q.put(tasks[tid])
+    return {"ok": True, "task": tid}
+
+
+@app.post("/api/batch/<bid>/stop")
+def batch_stop(bid):
+    auto.STOP.add(bid)
+    return {"ok": True}
+
+
+@app.get("/api/batch/<bid>")
+def batch_get(bid):
+    b = auto.load(bid)
+    t = next((t for t in reversed(list(tasks.values())) if t["kind"] == "batch" and t["args"].get("id") == bid), None)
+    b["running"] = _batch_running(bid)
+    b["log"] = (t or {}).get("log", [])[-6:]
+    b["task_error"] = (t or {}).get("error")
+    return jsonify(b)
+
+
+@app.get("/api/batches")
+def batch_list():
+    return jsonify(auto.list_batches())
+
+
+@app.get("/clips")
+def clips_page():
+    return send_from_directory(HERE, "clips.html")
+
+
+@app.get("/api/cliplib")
+def cliplib_list():
+    import cliplib
+    return jsonify(cliplib.clips())
+
+
+@app.get("/batchfiles/<bid>/<path:name>")
+def batch_files(bid, name):
+    if not all(c.isalnum() or c == "-" for c in bid):
+        abort(400)
+    return send_from_directory(os.path.join(auto.BATCHES, bid), name)
+
+
+# ---------- product catalog (bulk stage 1) ----------
+def _queue(kind, args):
+    tid = uuid.uuid4().hex[:8]
+    tasks[tid] = {"id": tid, "kind": kind, "args": {**args, "job": kind}, "status": "queued", "log": [],
+                  "result": None, "error": None}
+    q.put(tasks[tid])
+    return tid
+
+
+def _harvest_busy():
+    return any(t["kind"] == "harvest" and t["status"] in ("queued", "running") for t in tasks.values())
+
+
+@app.post("/api/catalog/import")
+def catalog_import():
+    f = request.files.get("csv")
+    return catalog.import_links(request.form.get("links", ""), f.read() if f else None)
+
+
+@app.get("/api/catalog")
+def catalog_list():
+    out = catalog.listing(request.args.get("status", ""), request.args.get("q", ""), request.args.get("sort", "commission"))
+    t = next((t for t in reversed(list(tasks.values())) if t["kind"] == "harvest"), None)
+    out.update(running=_harvest_busy(), paused=catalog.STATE["paused"], log=catalog.STATE["log"][-5:],
+               task_error=(t or {}).get("error"))
+    return jsonify(out)
+
+
+@app.post("/api/catalog/harvest")
+def catalog_harvest():
+    if _harvest_busy():
+        return {"ok": True, "already": True}
+    a = request.get_json(force=True)
+    return {"ok": True, "task": _queue("harvest", {"ids": a.get("ids") or None, "retry": bool(a.get("retry")),
+                                                   "affiliate": a.get("affiliate", True)})}
+
+
+@app.post("/api/catalog/stop")
+def catalog_stop():
+    catalog.STOP.set()
+    return {"ok": True}
+
+
+@app.post("/api/catalog/mark")
+def catalog_mark():
+    a = request.get_json(force=True)
+    ids = [i for i in a.get("ids", []) if isinstance(i, str)]
+    if ids:
+        if a.get("what") == "pick":
+            catalog.set_field(ids, picked=1 if a.get("on", True) else 0)
+        elif a.get("what") == "skip":
+            catalog.set_field(ids, status=catalog.S_SKIP, picked=0)
+        elif a.get("what") == "renew":
+            catalog.set_field(ids, status=catalog.S_NEW, error="")
+    return {"ok": True}
+
+
+@app.post("/api/catalog/autopick")
+def catalog_autopick():
+    a = request.get_json(force=True)
+    return catalog.autopick(float(a.get("min_rating") or 0), int(a.get("min_sold") or 0),
+                            float(a.get("min_commission") or 0), int(a.get("top") or 0))
+
+
+@app.post("/api/catalog/make")
+def catalog_make():
+    a = request.get_json(force=True)
+    try:
+        b = catalog.to_batch(a.get("ids") or [], a.get("settings") or {}, a.get("name", ""))
+    except ValueError as e:
+        return {"error": str(e)}, 400
+    tid = _queue("batch", {"id": b["id"]})
+    return {"id": b["id"], "count": len(b["items"]), "task": tid}
+
+
+def _post_busy():
+    return any(t["kind"] == "post" and t["status"] in ("queued", "running") for t in tasks.values())
+
+
+@app.get("/api/posts")
+def posts_list():
+    bid = request.args.get("batch", "")
+    pid = int(request.args.get("page") or 1)
+    t = next((t for t in reversed(list(tasks.values())) if t["kind"] == "post"), None)
+    out = {"posts": posts.listing(bid or None, pid), "running": _post_busy(),
+           "log": (t or {}).get("log", [])[-6:], "task_error": (t or {}).get("error")}
+    if bid:
+        out["items"] = posts.batch_items(bid, pid)
+    return jsonify(out)
+
+
+@app.post("/api/posts/queue")
+def posts_queue():
+    a = request.get_json(force=True)
+    try:
+        start = dt.datetime.strptime(a.get("start") or "", "%Y-%m-%dT%H:%M")
+    except ValueError:
+        start = dt.datetime.now()
+    try:
+        ids = posts.queue(a["batch"], a.get("rows") or [], start, max(10, int(a.get("gap") or 120)),
+                          a.get("day_from") or "09:00", a.get("day_to") or "22:00", bool(a.get("now")),
+                          int(a.get("page_id") or 1))
+    except ValueError as e:
+        return {"error": str(e)}, 400
+    return {"ids": ids}
+
+
+@app.post("/api/posts/run")
+def posts_run():
+    if _post_busy():
+        return {"ok": True, "already": True}
+    a = request.get_json(force=True)
+    return {"task": _queue("post", {"ids": a.get("ids") or None, "dry_run": bool(a.get("dry_run")),
+                                    "ai_label": a.get("ai_label", True)})}
+
+
+@app.post("/api/posts/comments")
+def posts_comments():
+    a = request.get_json(force=True, silent=True) or {}
+    return {"ok": True, "task": _queue("comments", {"ids": a.get("ids")})}
+
+
+@app.post("/api/posts/stop")
+def posts_stop():
+    posts.STOP.set()
+    return {"ok": True}
+
+
+@app.post("/api/posts/cancel")
+def posts_cancel():
+    posts.cancel([int(i) for i in request.get_json(force=True).get("ids", [])])
+    return {"ok": True}
+
+
+# ---------- models (นายแบบ/นางแบบ) and pages ----------
+@app.get("/api/library")
+def library_list():
+    return {"models": library.models(), "pages": library.pages()}
+
+
+@app.post("/api/library/<kind>")
+def library_save(kind):
+    if kind not in ("model", "page"):
+        abort(400)
+    try:
+        return {"id": library.save(kind, request.get_json(force=True))}
+    except ValueError as e:
+        return {"error": str(e)}, 400
+
+
+@app.post("/api/library/model/<int:i>/photo")
+def library_photo(i):
+    f = request.files.get("file") or abort(400)
+    ext = os.path.splitext(f.filename or "")[1].lower()
+    if ext not in (".jpg", ".jpeg", ".png", ".webp", ".heic"):
+        return {"error": "ใช้ไฟล์รูป jpg/png/webp"}, 400
+    return {"photo": library.set_photo(i, f.read(), ext)}
+
+
+@app.get("/modelfiles/<path:name>")
+def model_files(name):
+    return send_from_directory(library.PHOTOS, name)
+
+
+@app.post("/api/library/<kind>/<int:i>/delete")
+def library_delete(kind, i):
+    if kind not in ("model", "page"):
+        abort(400)
+    library.delete(kind, i)
+    return {"ok": True}
+
+
+# ---------- 🎬 short drama series ----------
+@app.get("/api/drama")
+def drama_list():
+    import drama
+    running = {t["args"].get("job"): t for t in tasks.values() if t["kind"] == "drama" and t["status"] in ("queued", "running")}
+    out = drama.list_series()
+    for sr in out:
+        for e in sr["episodes"]:
+            t = running.get(e["job"])
+            e["busy"] = bool(t)
+            e["log"] = (t or {}).get("log", [])[-2:]
+            if not t and e.get("status") not in ("เสร็จ",):
+                last = next((x for x in reversed(list(tasks.values())) if x["kind"] == "drama"
+                             and x["args"].get("job") == e["job"]), None)
+                e["error"] = (last or {}).get("error")
+    return jsonify(out)
+
+
+@app.post("/api/drama/series")
+def drama_new():
+    import drama
+    a = request.get_json(force=True)
+    try:
+        return drama.new_series(a.get("title", ""), a.get("world", ""), a.get("cast") or [], a.get("style", ""),
+                                a.get("speech", ""), a.get("shots") or 16, a.get("seconds") or 150)
+    except ValueError as e:
+        return {"error": str(e)}, 400
+
+
+def _drama_queue(sid, job, n):
+    tid = uuid.uuid4().hex[:8]
+    job_dir(job)
+    tasks[tid] = {"id": tid, "kind": "drama", "args": {"job": job, "series": sid, "n": n}, "status": "queued",
+                  "log": [], "result": None, "error": None}
+    q.put(tasks[tid])
+    return tid
+
+
+@app.post("/api/drama/<sid>/episode")
+def drama_episode(sid):
+    """Next episode (or resume one that stopped: {n})."""
+    import drama
+    a = request.get_json(force=True)
+    if a.get("n"):
+        n = int(a["n"])
+        job = f"drama-{sid}-ep{n:02d}"
+    else:
+        job, n = drama.add_episode(sid, a.get("idea", ""))
+    if any(t["kind"] == "drama" and t["args"].get("job") == job and t["status"] in ("queued", "running")
+           for t in tasks.values()):
+        return {"ok": True, "already": True}
+    return {"job": job, "n": n, "task": _drama_queue(sid, job, n)}
+
+
+@app.post("/api/drama/post")
+def drama_post():
+    """Post (or schedule) a finished episode to a page from the pages library — no cart, no link comment."""
+    a = request.get_json(force=True)
+    job = a.get("job", "")
+    if not job.startswith("drama-"):
+        abort(400)
+    when = None
+    if a.get("when"):
+        try:
+            when = dt.datetime.strptime(a["when"], "%Y-%m-%dT%H:%M")
+        except ValueError:
+            return {"error": "รูปแบบวันเวลาไม่ถูก"}, 400
+    try:
+        pid = posts.queue_drama(job_dir(job), int(a.get("page_id") or 1), when, a.get("caption"))
+    except (ValueError, FileNotFoundError) as e:
+        return {"error": str(e)}, 400
+    if _post_busy():
+        return {"id": pid, "queued_only": True}
+    return {"id": pid, "task": _queue("post", {"ids": [pid], "dry_run": bool(a.get("dry_run")), "ai_label": True})}
+
+
+@app.get("/dramafiles/<job>/<path:name>")
+def drama_files(job, name):
+    if not job.startswith("drama-"):
+        abort(400)
+    return send_from_directory(job_dir(job), name)
+
+
+@app.get("/api/catalog/export.csv")
+def catalog_export():
+    return app.response_class(catalog.export_csv(), mimetype="text/csv",
+                              headers={"Content-Disposition": "attachment; filename=catalog.csv"})
+
+
+@app.get("/catalogfiles/<pid>/<path:name>")
+def catalog_files(pid, name):
+    try:
+        return send_from_directory(catalog.folder(pid), name)
+    except ValueError:
+        abort(400)
+
+
+@app.get("/api/voices")
+def api_voices():
+    try:
+        return jsonify(pipeline.voices())
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.get("/api/credits")
+def api_credits():
+    try:
+        return pipeline.credits()
+    except Exception as e:
+        return {"error": str(e)}, 500
+
+
+if __name__ == "__main__":
+    print("AutoClip: http://127.0.0.1:5177", flush=True)
+    app.run("127.0.0.1", 5177, threaded=True)

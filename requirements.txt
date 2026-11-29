@@ -1,0 +1,4 @@
+flask
+playwright
+numpy
+faster-whisper

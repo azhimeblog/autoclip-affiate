@@ -122,8 +122,34 @@ def _google_model():
     return _gmodel
 
 
-def google_tts(text, voice, style=""):
-    """Whole script in one request (free-tier quotas count requests). Returns a cached 24 kHz wav path."""
+def _directive_leaked(path):
+    """Gemini TTS now and then reads the English directive ("Read only the Thai script…") aloud before the
+    script. Listen to the first seconds and report whether English instruction words came out."""
+    try:
+        raw = subprocess.run(["ffmpeg", "-v", "quiet", "-t", "9", "-i", path, "-ac", "1", "-ar", "16000",
+                              "-f", "f32le", "-"], capture_output=True).stdout
+        a = np.frombuffer(raw, np.float32)  # whisper takes an array (a path fails here, see HANDOFF)
+        segs, _ = _whisper_model().transcribe(a, vad_filter=True)
+        said = " ".join(s.text for s in segs).lower()
+    except Exception:
+        return False
+    return bool(re.search(r"\b(read|script|markers?|instructions?|pause briefly|aloud)\b", said))
+
+
+def google_tts(text, voice, style="", _tries=3):
+    """Whole script in one request (free-tier quotas count requests). Returns a cached 24 kHz wav path.
+    A take where the directive leaked into the audio is thrown away and asked for again (up to _tries)."""
+    out = _google_tts_once(text, voice, style)
+    for _ in range(_tries - 1):
+        if not _directive_leaked(out):
+            break
+        print("Gemini TTS read the instructions aloud: asking again", flush=True)
+        os.remove(out)
+        out = _google_tts_once(text, voice, style)
+    return out
+
+
+def _google_tts_once(text, voice, style=""):
     os.makedirs(CACHE, exist_ok=True)
     model = _google_model()
     key = hashlib.sha1(f"g2|{voice}|{model}|{style}|{text}".encode()).hexdigest()[:16]  # bump g2 when the prompt changes

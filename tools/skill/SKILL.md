@@ -31,6 +31,7 @@ The deck-tile reel on พ่อแมวส้มโซระ made the first sal
    - labels cut mid-word (`\N` inside a word), numbers spelled as Thai words, `★ 4.9 / 18 รีวิว` with few reviews
    - claims of personal use on the presenter pages ("ใช้จริง", "ลองแล้ว", "ตัดจริง") → remake (reset the item and `POST /api/batch/<id>/start`), "รีวิว… คนใช้จริงชอบ" about reviewers is fine
    - wrong product colour/model, English leaking into speech, anything sexual (underwear must be held, never worn)
+   - Google voice (hands presets) may read its English directive aloud ("Read only the Thai script…"); pipeline.google_tts now detects and redoes it, but still listen to the first seconds
    - Whisper sometimes invents a "สวัสดีครับ" at the end; recheck the last seconds with VAD before acting
 4. **Fix labels:** `python -X utf8 tools/ac.py relabel <batch> <idx> "old label=new label" "★*=ใส่สบายทั้งวัน"` (a trailing `*` matches by prefix). Keep labels ≤ ~12 Thai characters. Labels move off faces automatically (YuNet, `face_yunet.onnx`).
 5. **Schedule:** `python -X utf8 tools/ac.py schedule <page_id> <batch> [<batch>:<idx> ...]` → continues after the page's last queued slot at 12:00 and 19:00 (two a day), then books them on Facebook (cart + AI label + cover). Link comments post automatically when each reel goes live (comment ticker, every 10 min while the server runs).

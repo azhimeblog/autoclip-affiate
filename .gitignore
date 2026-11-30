@@ -36,3 +36,6 @@ luggage_*.txt
 
 # docs images are shared on purpose
 !docs/**
+
+# watchdog log
+tools/watchdog.log

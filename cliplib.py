@@ -2,7 +2,7 @@
 # Read-only; backs the /clips page.
 import datetime as dt, json, os, sqlite3
 
-import auto, catalog, library, posts
+import auto, catalog, library, posts, stats
 
 
 def _style(st):
@@ -21,6 +21,7 @@ def clips():
     for r in posts.db().execute("SELECT * FROM posts ORDER BY id"):
         plist.setdefault((r["batch"], r["idx"]), []).append(dict(r))
     c.close()
+    st = {r["post_id"]: dict(r) for r in stats.db().execute("SELECT * FROM post_stats")}
     out = []
     for bid in sorted(os.listdir(auto.BATCHES), reverse=True):
         try:
@@ -56,5 +57,10 @@ def clips():
                 "page": (last or {}).get("page") or "", "when": (last or {}).get("when_at") or "",
                 "fb_url": (last or {}).get("fb_url") or "", "cart": (last or {}).get("cart"),
                 "commented": (last or {}).get("commented") in ("ok", "exists"),
+                # results across every page this clip went to (Business Suite numbers + Shopee orders of this product)
+                "views": sum((st.get(x["id"]) or {}).get("views") or 0 for x in live) if live else None,
+                "viewers": sum((st.get(x["id"]) or {}).get("viewers") or 0 for x in live) if live else None,
+                "interactions": sum((st.get(x["id"]) or {}).get("interactions") or 0 for x in live) if live else None,
+                "orders": sum((st.get(x["id"]) or {}).get("orders") or 0 for x in live[-1:]) if live else 0,
             })
     return out

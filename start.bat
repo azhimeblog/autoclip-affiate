@@ -1,5 +1,5 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-start "" http://127.0.0.1:5177
+if not defined AC_NOBROWSER start "" http://127.0.0.1:5177
 python app.py

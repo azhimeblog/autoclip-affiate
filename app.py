@@ -18,13 +18,14 @@ class _TaskQueue:
     """One worker, one Chrome. Cart-clip work goes first: drama tasks wait while anything else is queued, and a
     drama episode runs one step at a time (re-queued after each), so a new batch never waits a whole episode."""
     LOW = {"drama"}
+    HIGH = {"comments"}  # cart-link comments jump the queue: a live reel without its link loses sales
 
     def __init__(self):
         self._q, self._n = queue.PriorityQueue(), 0
 
     def put(self, t):
         self._n += 1
-        self._q.put((1 if t["kind"] in self.LOW else 0, self._n, t))
+        self._q.put((1 if t["kind"] in self.LOW else -1 if t["kind"] in self.HIGH else 0, self._n, t))
 
     def get(self):
         return self._q.get()[2]
@@ -141,6 +142,20 @@ def run_task(t):
         import importlib; importlib.reload(fb)
         fb.switch_profile(a["name"], log)
         return {"now": fb.current_profile(fb._tab())}
+    if kind == "fbstats":  # Business Suite published table per page → stats.save
+        import importlib, stats; importlib.reload(fb); importlib.reload(stats)
+        out = {}
+        for pg in library.pages():
+            if a.get("pages") and pg["id"] not in a["pages"]:
+                continue
+            try:
+                out[pg["fb_name"]] = stats.save_fb(pg["id"], fb.page_stats(pg["fb_name"], log))
+            except Exception as e:
+                log(f"{pg['fb_name']}: อ่านสถิติไม่ได้ ({e})")
+        return out
+    if kind == "affstats":  # Shopee Affiliate order/click reports → stats.save_shopee (reloaded each run)
+        import importlib, stats; importlib.reload(shopee); importlib.reload(stats)
+        return stats.save_shopee(shopee.report_text("orders"), shopee.report_text("clicks", 2), log)
     if kind == "fblook":
         import importlib; importlib.reload(fb)  # debug task: pick up fb.py edits without a restart
         return fb.look(os.path.join(d, "fb.png"), a.get("url"), a.get("clicks") or [], a.get("wait", 4))
@@ -248,7 +263,9 @@ def comment_ticker():
         try:
             # a drama episode waits in the queue between steps for hours: it must not block comments
             # (the comments task outranks drama in _TaskQueue anyway)
-            if any(t["status"] in ("queued", "running") and t["kind"] not in _TaskQueue.LOW for t in tasks.values()):
+            # one comments task at a time; it outranks everything queued, and a long batch also posts due
+            # comments between clips (auto.BETWEEN), so a busy worker no longer delays links for hours
+            if any(t["status"] in ("queued", "running") and t["kind"] == "comments" for t in tasks.values()):
                 continue
             now = (dt.datetime.now() - dt.timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M")
             c = posts.db()
@@ -261,6 +278,37 @@ def comment_ticker():
             print("comment_ticker:", e, flush=True)
 
 
+def _comments_between_items(log):
+    """Called by auto.run between products: post any cart-link comments that came due meanwhile."""
+    import datetime as dt
+    now = (dt.datetime.now() - dt.timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M")
+    c = posts.db()
+    n = c.execute("SELECT COUNT(*) FROM posts WHERE status IN (?,?) AND COALESCE(commented,'')=''"
+                  " AND when_at<=?", (posts.P_DONE, posts.P_SCHED, now)).fetchone()[0]
+    c.close()
+    if n:
+        log(f"คอมเมนต์ลิงก์ที่ถึงเวลาแล้ว {n} โพสต์ ก่อนทำคลิปต่อ")
+        posts.comment_due(log)
+
+
+auto.BETWEEN = _comments_between_items
+
+
+def stats_ticker():
+    """Every 6 h, when nothing else is queued: re-read reel numbers (Business Suite) and Shopee Affiliate reports."""
+    last = 0
+    while True:
+        time.sleep(900)
+        if time.time() - last < 6 * 3600:
+            continue
+        if any(t["status"] in ("queued", "running") for t in tasks.values()):
+            continue
+        last = time.time()
+        _queue("fbstats", {})
+        _queue("affstats", {})
+
+
+threading.Thread(target=stats_ticker, daemon=True).start()
 threading.Thread(target=comment_ticker, daemon=True).start()
 
 
@@ -399,6 +447,21 @@ def batch_list():
 @app.get("/clips")
 def clips_page():
     return send_from_directory(HERE, "clips.html")
+
+
+@app.get("/api/stats")
+def stats_summary():
+    import stats
+    return jsonify(stats.summary() or {})
+
+
+@app.post("/api/stats/refresh")
+def stats_refresh():
+    """Read Business Suite (views per reel, every page) and the Shopee Affiliate reports again."""
+    busy = [t["id"] for t in tasks.values() if t["kind"] in ("fbstats", "affstats") and t["status"] in ("queued", "running")]
+    if busy:
+        return {"ok": True, "already": busy}
+    return {"ok": True, "tasks": [_queue("fbstats", {}), _queue("affstats", {})]}
 
 
 @app.get("/api/cliplib")

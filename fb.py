@@ -443,3 +443,43 @@ def _set_cover(p, path, log, names=("Choose cover", "Add thumbnail", "Edit")):
     except Exception as e:
         log(f"ใส่ภาพปกไม่ได้ ({str(e)[:80]}) — ใช้ภาพจากคลิปแทน")
         p.keyboard.press("Escape")
+
+
+PUBLISHED = "https://business.facebook.com/latest/posts/published_posts"
+
+
+def page_stats(name, log=print, pages=15):
+    """Read the Business Suite "Published" table for one page: caption, date, views, viewers, follows,
+    interactions per post. Scrolls a few times so older posts load. No export/download."""
+    switch_profile(name, log)
+    p = _tab(PUBLISHED)
+    time.sleep(8)
+    for label in ("Dismiss", "Close"):
+        try:
+            for b in p.get_by_role("button", name=label).all()[:4]:
+                if b.is_visible():
+                    b.click(timeout=2000)
+        except Exception:
+            pass
+    rows, seen = [], set()
+    for _ in range(pages):
+        got = p.evaluate(r"""() => {
+            const out = [];
+            for (const r of document.querySelectorAll('[role=row], tr')) {
+                const t = r.innerText.trim();
+                if (!t || !/\b(Reel|Text|Photo|Video)\b/.test(t)) continue;
+                out.push(t.split('\n').map(s => s.trim()).filter(Boolean));
+            }
+            return out;
+        }""")
+        for cells in got:
+            key = "|".join(cells[:3])
+            if key not in seen:
+                seen.add(key)
+                rows.append(cells)
+        # the table scrolls inside its own container: bring the last row into view so older posts load
+        p.evaluate("() => { const r = [...document.querySelectorAll('[role=row], tr')]; if (r.length) r[r.length - 1].scrollIntoView(); }")
+        p.mouse.wheel(0, 2500)
+        time.sleep(4)
+    log(f"{name}: อ่านสถิติ {len(rows)} โพสต์")
+    return rows

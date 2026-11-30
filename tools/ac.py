@@ -185,14 +185,25 @@ def cmd_schedule(a):
 
 def cmd_look(a):
     s = wait(call("/api/task", {"kind": "fblook", "job": "fbtest", "url": a[0] if a else None,
-                                "clicks": a[1:], "wait": 4}), 3)
+                                "clicks": a[1:], "wait": 4})["task"], 3)
     r = s.get("result") or {}
     print(s["status"], s.get("error") or "", r.get("url"))
     print((r.get("text") or "")[:1500])
     print("ภาพ:", os.path.join(OUT, "fb.png"))
 
 
+def cmd_backlog(_):
+    """Posts that went live over an hour ago but still have no link comment (for the watchdog alert)."""
+    c = db()
+    cut = (dt.datetime.now() - dt.timedelta(hours=1)).strftime("%Y-%m-%d %H:%M")
+    rows = c.execute("SELECT id, page, when_at FROM posts WHERE status IN ('ตั้งเวลาแล้ว','โพสต์แล้ว') "
+                     "AND COALESCE(commented,'')='' AND when_at<>'' AND when_at<=? ORDER BY when_at", (cut,)).fetchall()
+    print(len(rows))
+    for r in rows:
+        print(f"  post {r['id']} {r['page']} {r['when_at']}")
+
+
 if __name__ == "__main__":
     cmd, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("status", [])
     {"status": cmd_status, "make": cmd_make, "check": cmd_check, "relabel": cmd_relabel,
-     "schedule": cmd_schedule, "look": cmd_look}[cmd](args)
+     "schedule": cmd_schedule, "look": cmd_look, "backlog": cmd_backlog}[cmd](args)

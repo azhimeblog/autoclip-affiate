@@ -51,6 +51,16 @@ main { max-width: 1280px; margin: 0 auto; padding: 18px max(16px, env(safe-area-
 .name { font-weight: 600; font-size: 15px; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .sub { color: var(--muted); font-size: 13px; line-height: 1.4; }
 .empty { color: var(--muted); padding: 40px 0; text-align: center; }
+.results { display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch; margin-bottom: 18px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: grid; min-width: 120px; }
+.stat b { font-family: var(--display); font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.stat span { color: var(--muted); font-size: 13px; }
+.stat.money b { color: var(--ok); }
+.refresh { align-self: center; }
+.refresh button { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  border-radius: 8px; padding: 7px 14px; cursor: pointer; }
+.refresh small { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.sold { background: #2c7a52 !important; }
 dialog { border: 0; padding: 0; border-radius: 16px; background: var(--surface); color: var(--ink); max-width: min(920px, calc(100vw - 32px));
   width: 100%; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
 dialog::backdrop { background: rgba(10,12,16,.6); }
@@ -79,10 +89,11 @@ dialog::backdrop { background: rgba(10,12,16,.6); }
     <span class="sep"></span>
     <select id="kind" aria-label="สไตล์"><option value="">ทุกสไตล์</option><option value="hands">มือล้วน</option><option value="presenter">นายแบบ/นางแบบ</option></select>
     <select id="page" aria-label="เพจ"><option value="">ทุกเพจ</option></select>
+    <select id="sort" aria-label="เรียง"><option value="">ใหม่ล่าสุด</option><option value="views">วิวมากสุด</option><option value="inter">มีคนกดมากสุด</option></select>
     <input type="search" id="q" placeholder="ค้นชื่อสินค้า">
   </div>
 </div></header>
-<main><div class="grid" id="grid"></div><div class="empty" id="empty" hidden>ไม่มีคลิปที่ตรงกับตัวกรอง</div></main>
+<main><div class="results" id="results"></div><div class="grid" id="grid"></div><div class="empty" id="empty" hidden>ไม่มีคลิปที่ตรงกับตัวกรอง</div></main>
 
 <dialog id="dlg"><button class="close" aria-label="ปิด" onclick="dlg.close()">×</button><div class="dlg" id="dlgbody"></div></dialog>
 
@@ -95,14 +106,16 @@ const when = w => { if (!w) return ''; const [d, t] = w.split(' '); const [y, m,
 const made = s => s ? `${+s.slice(6, 8)}/${+s.slice(4, 6)}` : '';
 
 function render() {
-  const q = $('q').value.trim(), kind = $('kind').value, page = $('page').value;
+  const q = $('q').value.trim(), kind = $('kind').value, page = $('page').value, sort = $('sort').value;
   const list = ALL.filter(c => (!STATE || c.state === STATE || (STATE === 'posted' && c.state === 'check'))
     && (!kind || c.kind === kind) && (!page || c.page === page)
     && (!q || (c.name + ' ' + c.title).toLowerCase().includes(q.toLowerCase())));
+  if (sort === 'views') list.sort((a, b) => (b.views || 0) - (a.views || 0));
+  if (sort === 'inter') list.sort((a, b) => (b.interactions || 0) - (a.interactions || 0));
   $('grid').innerHTML = list.map((c, i) => `<div class="card" tabindex="0" data-i="${ALL.indexOf(c)}">
     <div class="thumb">${c.cover ? `<img loading="lazy" src="${esc(c.cover)}" alt="">` : ''}
       <span class="badge s-${c.state}">${LABEL[c.state]}${c.state === 'scheduled' ? ' ' + when(c.when) : ''}</span>
-      <span class="marks">${c.state === 'posted' ? (c.cart ? '<span>🛒✓</span>' : '') + (c.commented ? '<span>💬✓</span>' : '') : ''}</span></div>
+      <span class="marks">${c.views ? `<span>👁 ${Number(c.views).toLocaleString()}</span>` : ''}${c.orders ? '<span class="sold">ขายได้</span>' : ''}${c.state === 'posted' ? (c.cart ? '<span>🛒✓</span>' : '') + (c.commented ? '<span>💬✓</span>' : '') : ''}</span></div>
     <div class="name">${esc(c.name || c.title)}</div>
     <div class="sub">${c.rating ? `★ ${c.rating} · ${Number(c.reviews || 0).toLocaleString()} รีวิว · ` : ''}ทำ ${made(c.made)}</div></div>`).join('');
   $('empty').hidden = list.length > 0;
@@ -115,6 +128,8 @@ function open(i) {
     <dl class="rows">
       <dt>สถานะ</dt><dd>${LABEL[c.state]}${c.when ? ' · ' + when(c.when) : ''}${c.page ? ' · ' + esc(c.page) : ''}</dd>
       ${c.state === 'posted' ? `<dt>ตะกร้า / คอมเมนต์</dt><dd>${c.cart ? 'ตะกร้าขึ้นแล้ว' : 'ยังไม่ได้เช็กตะกร้า'} · ${c.commented ? 'คอมเมนต์ลิงก์แล้ว' : 'ยังไม่คอมเมนต์'}</dd>` : ''}
+      ${c.views != null ? `<dt>ผลบน Facebook</dt><dd>วิว ${Number(c.views || 0).toLocaleString()} · คนดู ${Number(c.viewers || 0).toLocaleString()} · กดถูกใจ/คอมเมนต์/แชร์ ${Number(c.interactions || 0).toLocaleString()}</dd>` : ''}
+      ${c.orders ? `<dt>Shopee</dt><dd>มีคนสั่งสินค้านี้ ${c.orders} ชิ้น</dd>` : ''}
       <dt>สไตล์</dt><dd>${esc(c.style)}</dd>
       <dt>รีวิวในร้าน</dt><dd>${c.rating ? `★ ${c.rating} จาก ${Number(c.reviews || 0).toLocaleString()} รีวิว` : '-'}</dd>
       <dt>ทำเมื่อ</dt><dd>${made(c.made)} · ชุด ${esc(c.batch_name || c.batch)}</dd>
@@ -132,7 +147,22 @@ document.querySelectorAll('.chip').forEach(b => b.onclick = () => {
   document.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', 'false'));
   b.setAttribute('aria-pressed', 'true'); STATE = b.dataset.state; render();
 });
-['kind', 'page'].forEach(id => $(id).onchange = render);
+['kind', 'page', 'sort'].forEach(id => $(id).onchange = render);
+
+function results(s) {
+  const views = ALL.reduce((t, c) => t + (c.views || 0), 0);
+  const ago = s && s.updated ? new Date(s.updated * 1000).toLocaleString('th-TH', {dateStyle: 'short', timeStyle: 'short'}) : '';
+  $('results').innerHTML = `
+    <div class="stat"><b>${views.toLocaleString()}</b><span>วิวรวมบน Facebook</span></div>
+    <div class="stat"><b>${s && s.clicks != null ? s.clicks : '–'}</b><span>คลิกลิงก์ Shopee</span></div>
+    <div class="stat"><b>${s && s.orders != null ? s.orders : '–'}</b><span>คำสั่งซื้อ</span></div>
+    <div class="stat money"><b>${s ? '฿' + (s.pending || 0).toFixed(2) : '–'}</b><span>ค่าคอมรอรับ${s && s.paid ? ` · สำเร็จ ฿${s.paid.toFixed(2)}` : ''}</span></div>
+    <div class="refresh"><button id="refresh">อัปเดตสถิติ</button><small id="refnote">${ago ? 'อัปเดตล่าสุด ' + ago : 'ยังไม่เคยอัปเดต'}</small></div>`;
+  $('refresh').onclick = () => fetch('/api/stats/refresh', {method: 'POST'}).then(() => {
+    $('refnote').textContent = 'กำลังอ่านจาก Facebook และ Shopee (ราว 5–10 นาที) แล้วรีเฟรชหน้านี้';
+    $('refresh').disabled = true;
+  });
+}
 $('q').oninput = render;
 $('grid').onclick = e => { const card = e.target.closest('.card'); if (card) open(+card.dataset.i); };
 $('grid').onkeydown = e => { const card = e.target.closest('.card'); if (card && e.key === 'Enter') open(+card.dataset.i); };
@@ -145,6 +175,7 @@ fetch('/api/cliplib').then(r => r.json()).then(list => {
     + `<span>ตั้งเวลา <b>${n('scheduled')}</b></span><span>ยังไม่โพสต์ <b>${n('new')}</b></span>`;
   [...new Set(list.map(c => c.page).filter(Boolean))].forEach(p => $('page').insertAdjacentHTML('beforeend', `<option>${esc(p)}</option>`));
   render();
+  fetch('/api/stats').then(r => r.json()).then(results).catch(() => results(null));
 }).catch(e => { $('empty').hidden = false; $('empty').textContent = 'โหลดคลังคลิปไม่ได้ — เปิด AutoClip (start.bat) ก่อน'; });
 </script>
 </body>

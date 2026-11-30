@@ -250,3 +250,33 @@ def affiliate_link(product_url):
         raise
     finally:
         p.close()
+
+
+REPORTS = {"orders": "https://affiliate.shopee.co.th/report/conversion_report",
+           "clicks": "https://affiliate.shopee.co.th/report/click_report"}
+
+
+def report_text(kind="orders", pages=5):
+    """Read an Affiliate report page as text (no download): closes pop-ups with Escape, walks a few result pages."""
+    ctx = meta._context()
+    p = _tab(ctx)
+    try:
+        p.goto(REPORTS[kind], wait_until="domcontentloaded", timeout=45000)
+        p.wait_for_timeout(8000)
+        out = []
+        for i in range(pages):
+            p.keyboard.press("Escape")
+            p.wait_for_timeout(800)
+            out.append(p.evaluate(r"""() => ({text: document.body.innerText,
+                rows: [...document.querySelectorAll('tr')].map(r => [...r.children].map(td => td.innerText.trim()))})"""))
+            nxt = p.locator("button.shopee-icon-button--right, li.eds-pager__button-next, button[aria-label*=next i]")
+            if not nxt.count() or not nxt.first.is_enabled():
+                break
+            try:
+                nxt.first.click(timeout=3000)
+            except Exception:
+                break
+            p.wait_for_timeout(4000)
+        return out
+    finally:
+        p.close()

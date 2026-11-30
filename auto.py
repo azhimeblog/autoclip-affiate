@@ -443,6 +443,9 @@ def _model_face(st):
     return bool(m and m.get("face"))
 
 
+BETWEEN = None  # hook run between products (app.py posts due link comments here)
+
+
 def run(bid, log=print):
     """Process every unfinished item; safe to call again to resume."""
     STOP.discard(bid)
@@ -470,6 +473,11 @@ def run(bid, log=print):
                 break
         save(b)
         write_manifest(b)
+        if BETWEEN and n < len(todo) - 1:
+            try:
+                BETWEEN(log)  # set by app.py: post cart-link comments that came due while this clip was made
+            except Exception as e:
+                log(f"คอมเมนต์ลิงก์ระหว่างทำคลิปไม่สำเร็จ: {e}")
         if n < len(todo) - 1 and bid not in STOP:
             wait = random.randint(25, 60)  # spacing between products keeps Shopee's bot check calm
             log(f"พัก {wait} วินาทีก่อนสินค้าถัดไป")

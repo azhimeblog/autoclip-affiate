@@ -119,6 +119,10 @@ def save_shopee(order_pages, click_pages, log=print):
     os.makedirs(DEBUG, exist_ok=True)
     json.dump({"orders": order_pages, "clicks": click_pages},
               open(os.path.join(DEBUG, "shopee_raw.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    blocked = [p for p in (order_pages or []) + (click_pages or []) if "ยืนยันตัวตน" in (p.get("text") or "")[:400]]
+    if blocked or not order_pages:
+        log("Shopee: ติด CAPTCHA/หน้ายืนยันตัวตน — เก็บผลเดิมไว้ ไม่บันทึกทับ")
+        return {"blocked": True}
     orders = parse_orders(order_pages)
     total_clicks = 0
     m = re.search(r"ยอดรวม\s*(\d+)", click_pages[0]["text"]) if click_pages else None

@@ -39,7 +39,7 @@ ACTIVITY = collections.deque(maxlen=400)
 KIND_TH = {"batch": "ทำคลิป", "harvest": "ดึงข้อมูลสินค้า", "comments": "คอมเมนต์ลิงก์ตะกร้า", "post": "ตั้งเวลาโพสต์",
            "drama": "ละคร", "fbstats": "ดึงยอดวิว Facebook", "affstats": "ดึงยอด Shopee", "fblook": "เปิดดูหน้าเว็บ",
            "fbswitch": "สลับเพจ", "shopee": "อ่านสินค้า Shopee", "video": "ทำวิดีโอ", "render": "ตัดต่อ",
-           "open": "เปิดเบราว์เซอร์", "cli": "AutoClip"}
+           "open": "เปิดเบราว์เซอร์", "cookies": "สำรองล็อกอิน", "cli": "AutoClip"}
 
 
 def _note(kind, msg, tid=None):
@@ -165,6 +165,13 @@ def run_task(t):
         import importlib; importlib.reload(fb)
         fb.switch_profile(a["name"], log)
         return {"now": fb.current_profile(fb._tab())}
+    if kind == "cookies":  # login backup (meta.save_cookies) + warn when Chrome stopped writing its cookie file
+        r = meta.save_cookies()
+        log(f"สำรองคุกกี้ล็อกอิน {r.get('saved', 0)} รายการ" + (f" (ข้าม: {r['skipped']})" if r.get("skipped") else ""))
+        age = meta.cookie_file_age()
+        if age and age > 3 * 3600:
+            log("Chrome ไม่ได้บันทึกคุกกี้ลงดิสก์มา " + f"{age / 3600:.0f} ชม. — รีสตาร์ท Chrome ของ AutoClip (ล็อกอินจะถูกคืนจากสำรอง)")
+        return r
     if kind == "fbstats":  # Business Suite published table per page → stats.save
         import importlib, stats; importlib.reload(fb); importlib.reload(stats)
         out = {}
@@ -337,7 +344,17 @@ def stats_ticker():
         _queue("affstats", {})
 
 
+def cookie_ticker():
+    """Every 30 min, when the worker is idle: back up the login cookies (meta.save_cookies)."""
+    while True:
+        time.sleep(1800)
+        if not meta._cdp_up() or any(t["status"] in ("queued", "running") for t in tasks.values()):
+            continue
+        _queue("cookies", {})
+
+
 threading.Thread(target=stats_ticker, daemon=True).start()
+threading.Thread(target=cookie_ticker, daemon=True).start()
 threading.Thread(target=comment_ticker, daemon=True).start()
 
 

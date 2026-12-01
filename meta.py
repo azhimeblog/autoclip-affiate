@@ -106,7 +106,55 @@ def _context():
     if _pw is None:
         _pw = sync_playwright().start()
     _browser = _pw.chromium.connect_over_cdp(f"http://127.0.0.1:{PORT}")
-    return _browser.contexts[0]
+    ctx = _browser.contexts[0]
+    try:
+        n = restore_cookies(ctx)
+        if n:
+            print(f"cookies: restored {n} from backup", flush=True)
+    except Exception as e:
+        print("cookies: restore failed:", e, flush=True)
+    return ctx
+
+
+# Login backup. Chrome sometimes starts without its cookie file (e.g. the old Chrome still held the lock after a
+# restart) and then keeps cookies in memory only: every site looks logged out and new logins vanish on close.
+# A copy of the live cookies is saved every 30 min (app.py "cookies" task) outside OneDrive and the repo, and any
+# still-valid cookie missing from a freshly attached Chrome is put back.
+COOKIE_BACKUP = os.path.join(os.path.dirname(PROFILE), "cookies-backup.json")
+COOKIE_SITES = ("shopee", "facebook", "google", "meta.ai", "instagram")
+
+
+def save_cookies(ctx=None):
+    import json
+    ctx = ctx or _context()
+    keep = [c for c in ctx.cookies() if any(s in c.get("domain", "") for s in COOKIE_SITES)]
+    if len(keep) < 5:  # an empty (logged-out) browser must not overwrite a good backup
+        return {"saved": 0, "skipped": "too few cookies"}
+    tmp = COOKIE_BACKUP + ".part"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"t": time.time(), "cookies": keep}, f)
+    os.replace(tmp, COOKIE_BACKUP)
+    return {"saved": len(keep)}
+
+
+def restore_cookies(ctx):
+    import json
+    if not os.path.exists(COOKIE_BACKUP):
+        return 0
+    saved = json.load(open(COOKIE_BACKUP, encoding="utf-8"))["cookies"]
+    have = {(c["name"], c["domain"], c["path"]) for c in ctx.cookies()}
+    now = time.time()
+    add = [c for c in saved if (c["name"], c["domain"], c["path"]) not in have
+           and (c.get("expires", -1) == -1 or c["expires"] > now + 60)]
+    if add:
+        ctx.add_cookies(add)
+    return len(add)
+
+
+def cookie_file_age():
+    """Seconds since Chrome last wrote its cookie DB (a live Chrome writes it within minutes)."""
+    p = os.path.join(PROFILE, "Default", "Network", "Cookies")
+    return time.time() - os.path.getmtime(p) if os.path.exists(p) else None
 
 
 def page():

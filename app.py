@@ -815,7 +815,7 @@ def drama_new():
     a = request.get_json(force=True)
     try:
         return drama.new_series(a.get("title", ""), a.get("world", ""), a.get("cast") or [], a.get("style", ""),
-                                a.get("speech", ""), a.get("shots") or 16, a.get("seconds") or 150)
+                                a.get("speech", ""), a.get("shots") or 16, a.get("seconds") or 150, a.get("genre", ""))
     except ValueError as e:
         return {"error": str(e)}, 400
 

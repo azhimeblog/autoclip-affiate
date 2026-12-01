@@ -441,6 +441,7 @@ header>button,header>a{white-space:nowrap}
   <div class="card" style="border-color:#b8325a">
     <h2><span class="n" style="background:#b8325a">🎬</span>ละครสั้น (ซีรีส์ ตอนละ ~2 นาทีครึ่ง)</h2>
     <p class="hint">ตัวละครเดิมทุกตอน · meta.ai เขียนบทต่อจากเรื่องที่ผ่านมา แล้วทำทีละช็อต ตัวละครพูดไทยเอง ·
+      ทุกช็อตกำหนดมุมกล้องแบบหนัง (โคลสอัพตอนพูด จุดสำคัญซูมเข้าหน้า) ·
       งานคลิปขายของได้คิวก่อนเสมอ ละครจะทำต่อทีละขั้นตอนเมื่อเครื่องว่าง (ราว 1 นาทีต่อช็อต) ·
       ตัวละครและรูปหน้าจัดการที่แท็บ 🛒 การ์ด 👥 (ตัวละครที่ไม่มีรูป ระบบสร้างหน้าให้เอง)</p>
     <div class="row">
@@ -450,16 +451,18 @@ header>button,header>a{white-space:nowrap}
     <div id="dnew" style="display:none;margin-top:12px;padding:14px;border:1px dashed var(--line);border-radius:12px">
       <div class="row">
         <div><label>ชื่อเรื่อง</label><input type="text" id="dtitle" placeholder="เช่น ดาบพิฆาตใต้แสงจันทร์"></div>
-        <div><label>แนวภาพ</label><select id="dstyle">
-          <option value="cinematic Thai short drama look, realistic, natural lighting">ละครไทยยุคปัจจุบัน</option>
-          <option value="ancient Chinese wuxia drama, cinematic, misty mountains, lanterns, flowing robes in the wind, dramatic martial arts movie lighting, realistic live-action">ซีรีส์จีนกำลังภายใน</option>
-          <option value="Korean romance drama look, soft dreamy lighting, pastel tones, cinematic, realistic">ซีรีส์เกาหลีโรแมนติก</option>
-          <option value="Thai horror drama, dark moody lighting, old Thai house at night, cinematic, realistic">ผี/สยองขวัญไทย</option></select></div>
+        <div><label>แนวเรื่อง (ภาพ + บท + สำนวน)</label><select id="dgenre">
+          <option value="thai_soap">ละครน้ำเน่าไทย (ชิงรัก หักสวาท นางร้าย)</option>
+          <option value="korean">ซีรีส์เกาหลี (โรแมนติก / แชโบล)</option>
+          <option value="wuxia">ซีรีส์จีนกำลังภายใน</option>
+          <option value="thai">ละครไทยยุคปัจจุบัน</option>
+          <option value="thai_horror">ผี/สยองขวัญไทย</option></select></div>
       </div>
       <label>โลก/แนวเรื่องหลัก (ใช้ทุกตอน)</label>
       <textarea id="dworld" rows="3" placeholder="ปูโลก ความขัดแย้งหลัก เป้าหมายของตัวเอก"></textarea>
       <div class="row3">
         <div><label>สำนวนบทพูด</label><select id="dspeech">
+          <option value="">ตามแนวเรื่อง</option>
           <option value="ภาษาพูดธรรมชาติแบบละครไทย">ละครไทย</option>
           <option value="สำนวนซีรีส์จีนกำลังภายในพากย์ไทย ใช้ ข้า เจ้า ท่าน ประโยคสั้น ทรงพลัง">จีนกำลังภายในพากย์ไทย</option>
           <option value="สำนวนซีรีส์เกาหลีพากย์ไทย นุ่มนวล อบอุ่น">เกาหลีพากย์ไทย</option></select></div>
@@ -891,7 +894,7 @@ async function dramaCreate(){
   const cast = [...$('dcast').children].map(r => ({code: r.querySelector('.dc').value.trim(), name: r.querySelector('.dn').value.trim(),
     role: r.querySelector('.dr').value.trim(), model_id: +r.querySelector('.dm').value})).filter(c => c.code && c.name);
   try{
-    const sr = await post('/api/drama/series', {title: field('dtitle'), world: field('dworld'), cast, style: $('dstyle').value,
+    const sr = await post('/api/drama/series', {title: field('dtitle'), world: field('dworld'), cast, genre: $('dgenre').value,
       speech: $('dspeech').value, shots: +$('dshots').value, seconds: Math.round(+$('dshots').value * 9.5)});
     $('dnew').style.display = 'none'; await dramaLoad(); $('dser').value = sr.id; dramaShow();
   }catch(e){ $('dstatus').textContent = 'สร้างไม่ได้: ' + e.message; }
@@ -1052,7 +1055,7 @@ async function ezSchedule(bid) {
 async function ezClips() {
   let d; try { d = await api('/api/cliplib'); } catch (e) { return; }
   const clips = (d.clips || d).slice().sort((a, b) => (b.batch + String(99 - b.idx).padStart(2, '0'))
-    .localeCompare(a.batch + String(99 - a.idx).padStart(2, '0'))).slice(0, 10);
+    .localeCompare(a.batch + String(99 - a.idx).padStart(2, '0'))).slice(0, 30);
   const key = clips.map(c => c.video + c.state + c.when).join('|');
   if (key === EZ.clipKey) return;  // unchanged: keep any preview that is playing
   EZ.clipKey = key;

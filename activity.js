@@ -22,10 +22,15 @@
   #acAct .row time{color:#7d8290;flex:none;font-variant-numeric:tabular-nums}
   #acAct .row b{color:#ffb74d;font-weight:600;flex:none}
   #acAct .row.err span{color:#ef9a9a}
-  #acAct .row.ok span{color:#8fe3a8}`;
+  #acAct .row.ok span{color:#8fe3a8}
+  #acAct .big{opacity:.75;padding:0 4px;font-size:15px;cursor:pointer}
+  #acAct .big:hover{opacity:1}
+  #acAct.wide{left:12px;right:12px;top:72px;bottom:12px;width:auto;display:flex;flex-direction:column}
+  #acAct.wide .body{display:block;max-height:none;flex:1;font-size:14px}
+  #acAct.wide .now .s{-webkit-line-clamp:3;font-size:14px}`;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
   const box = document.createElement("div"); box.id = "acAct";
-  box.innerHTML = `<header><span class="dot"></span><span class="now">กำลังโหลดสถานะ…</span><span class="tog">▲</span></header>
+  box.innerHTML = `<header><span class="dot"></span><span class="now">กำลังโหลดสถานะ…</span><span class="big" title="ขยายเต็มจอ / ย่อ">⛶</span><span class="tog">▲</span></header>
     <div class="body"><div class="q"></div><div class="log"></div></div>`;
   document.body.appendChild(box);
   const $ = s => box.querySelector(s);
@@ -33,7 +38,13 @@
   const setOpen = v => { open = v; box.classList.toggle("open", v); $(".tog").textContent = v ? "▼" : "▲";
     try { localStorage.setItem("acActOpen", v ? "1" : "0"); } catch (e) {} };
   setOpen(open);
-  $("header").onclick = () => setOpen(!open);
+  let wide = false; try { wide = localStorage.getItem("acActWide") === "1"; } catch (e) {}
+  const setWide = v => { wide = v; box.classList.toggle("wide", v); $(".big").textContent = v ? "🗗" : "⛶";
+    try { localStorage.setItem("acActWide", v ? "1" : "0"); } catch (e) {} };
+  setWide(wide);
+  $(".big").onclick = e => { e.stopPropagation(); setWide(!wide); if (wide) setOpen(true); };
+  $("header").onclick = () => wide ? setWide(false) : setOpen(!open);
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && wide) setWide(false); });
   const esc = s => String(s).replace(/[&<>]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c]));
   const hm = t => new Date(t * 1000).toLocaleTimeString("th-TH", {hour: "2-digit", minute: "2-digit", second: "2-digit"});
   const dur = s => s < 60 ? `${s|0} วิ` : `${(s/60)|0} นาที`;
@@ -54,7 +65,7 @@
         $(".now").textContent = "ว่าง — ไม่มีงานกำลังทำ" + (last ? ` · ล่าสุด ${last.label}: ${last.msg}` : "");
       }
       $(".q").textContent = r.queued.length ? `รอคิว: ${r.queued.join(", ")}` : "ไม่มีงานรอคิว";
-      $(".log").innerHTML = feed.slice(-60).reverse().map(e =>
+      $(".log").innerHTML = feed.slice(wide ? -300 : -60).reverse().map(e =>
         `<div class="row ${/ผิดพลาด|ไม่สำเร็จ|หลุดอ่าน/.test(e.msg) ? "err" : /เสร็จ ✓/.test(e.msg) ? "ok" : ""}"><time>${hm(e.t)}</time>` +
         `<b>${esc(e.label)}</b><span>${esc(e.msg)}</span></div>`).join("") || `<div class="q">ยังไม่มีบันทึก</div>`;
     } catch (e) {

@@ -7,8 +7,52 @@ import json, os, re, subprocess, time
 
 import library, meta, pipeline
 
+# Genres: how the story is told (beats, tropes) + the film look + how people talk. Picked once per series.
+GENRES = {
+    "thai": {"label": "ละครไทยยุคปัจจุบัน",
+             "style": "cinematic Thai drama, realistic, natural lighting, warm film colour grade",
+             "speech": "ภาษาพูดธรรมชาติแบบละครไทย",
+             "rules": "เรื่องชีวิตคนไทยปัจจุบัน ความสัมพันธ์ ครอบครัว ที่ทำงาน ตัวละครมีเหตุผลของตัวเอง"},
+    "thai_soap": {"label": "ละครน้ำเน่าไทย (ตบจูบ ชิงรัก หักสวาท)",
+                  "style": "Thai prime-time soap opera, glossy cinematic lighting, rich mansion interiors and luxury cars, "
+                           "dramatic close-ups, saturated colours, realistic live-action",
+                  "speech": "สำนวนละครหลังข่าวไทย พูดเชือดเฉือน ประชดประชัน มีประโยคเด็ดให้จำ เช่น \"เธอมันก็แค่…\" แต่ไม่หยาบคาย",
+                  "rules": "ขนบละครหลังข่าวไทย: รักสามเส้า นางร้ายแย่งพระเอก แม่ผัวกับลูกสะใภ้ รวยกับจน ความลับชาติกำเนิด "
+                           "พินัยกรรม/มรดก การเข้าใจผิดที่คนดูรู้แต่ตัวละครไม่รู้ ทุกตอนต้องมีฉากเผชิญหน้าที่ปะทะคารมแรง "
+                           "และมีฉากน้ำตาหรือฉากที่ทำให้คนดูกรี๊ด ห้ามมีการทำร้ายร่างกายจริงจัง (ตบได้แค่ท่าทางขู่ ไม่โดนจริง)"},
+    "korean": {"label": "ซีรีส์เกาหลี (โรแมนติก/แชโบล)",
+               "style": "Korean drama look, soft cinematic lighting, shallow depth of field, clean pastel colour grade, "
+                        "Seoul city, modern cafe or rooftop, realistic live-action",
+               "speech": "สำนวนซีรีส์เกาหลีพากย์ไทย นุ่มนวล อบอุ่น มีประโยคซึ้งๆ ให้จำ เรียกกันว่า คุณ/นาย/เธอ",
+               "rules": "ขนบซีรีส์เกาหลี: ทายาทแชโบลเย็นชากับนางเอกธรรมดาที่ไม่ยอมใคร สัญญาแต่งงาน/แฟนปลอม รักแรกที่กลับมา "
+                        "ความลับในอดีต ความรักค่อยๆ ก่อตัว (slow burn) มีจังหวะหยุดมองตากันในช็อตสำคัญ ฝนตก ร่มคันเดียว "
+                        "ทุกตอนจบด้วยฉากที่ทำให้ใจเต้นหรือการเปิดเผยความลับ"},
+    "wuxia": {"label": "ซีรีส์จีนกำลังภายใน",
+              "style": "ancient Chinese wuxia drama, cinematic, misty mountains, lanterns, flowing robes in the wind, "
+                       "dramatic martial arts movie lighting, realistic live-action",
+              "speech": "สำนวนซีรีส์จีนกำลังภายในพากย์ไทย ใช้ ข้า เจ้า ท่าน ประโยคสั้น ทรงพลัง",
+              "rules": "ขนบนิยายจีนกำลังภายใน: สำนัก ความแค้น คัมภีร์ ศิษย์พี่ศิษย์น้อง ความภักดีและการทรยศ"},
+    "thai_horror": {"label": "ผี/สยองขวัญไทย",
+                    "style": "Thai horror drama, dark moody lighting, old Thai house at night, cinematic, realistic",
+                    "speech": "ภาษาพูดธรรมชาติแบบละครไทย",
+                    "rules": "ความเชื่อไทย บ้านเก่า ของเฮี้ยน ค่อยๆ เพิ่มความหลอน ไม่มีภาพสยดสยองโจ่งแจ้ง"},
+}
+
+# Camera grammar: every shot names one framing; the shot prompt turns it into plain English for meta.ai.
+CAMS = {
+    "CU": "close-up on the speaker's face",
+    "ECU": "extreme close-up, eyes and mouth, slow push-in",
+    "MCU": "medium close-up, chest up",
+    "OTS": "over the listener's shoulder onto the speaker's face",
+    "TWO": "two-shot, speaker facing camera",
+    "WIDE": "wide shot of the place, speaker mid-ground facing camera",
+}
+FACE_RULE = "Speaker's face clear, lit, turned to camera, lips moving with the words, film look"
+
 DRAMA_PROMPT = """เขียนละครสั้นแนวตั้ง 1 ตอน ภาษาไทย สำหรับ Facebook Reels / TikTok ยาวประมาณ {seconds} วินาที
+ให้อารมณ์เหมือนดูหนัง/ซีรีส์จริง
 แนว/พล็อต: {premise}
+ขนบของแนวนี้: {rules}
 ตัวละคร (ใช้แค่นี้ ห้ามเพิ่มตัวละครที่พูดได้):
 {cast}
 โครงเรื่อง (ตอนยาวพอให้คนดูรู้เรื่องและอิน):
@@ -17,6 +61,12 @@ DRAMA_PROMPT = """เขียนละครสั้นแนวตั้ง 1
 - จุดพลิกช่วงท้าย แล้วช็อตสุดท้ายจบแบบค้างให้อยากดูตอนต่อไป
 - ทั้งหมด {shots} ช็อต ช็อตละ 1 ตัวละครพูด 1-2 ประโยคต่อเนื่อง ยาว 50-90 ตัวอักษร (พูดจบใน 8 วินาที)
 - ส่วนใหญ่ให้เป็นช็อตคนเดียว (โคลสอัพ/มีเดียมคนพูด) มีสองคนในเฟรมได้ไม่เกิน 4 ช็อต
+- มุมกล้องแบบหนัง เลือก 1 แบบต่อช็อต: CU (โคลสอัพหน้า) ECU (โคลสอัพตา/ปาก) MCU (ครึ่งตัว) OTS (ข้ามไหล่คนฟัง เห็นหน้าคนพูด) TWO (สองคนในเฟรม) WIDE (มุมกว้างเห็นสถานที่)
+  · คนพูดต้องเห็นหน้าชัดทุกช็อต หันหน้าเข้ากล้อง ห้ามหันหลัง ห้ามอยู่ไกลจนเห็นปากไม่ชัด
+  · ช็อตแรกของแต่ละสถานที่ใช้ WIDE หรือ MCU ให้คนดูรู้ว่าอยู่ที่ไหน
+  · ฉากปะทะ/สนทนาสลับ OTS กับ CU ระหว่างสองฝ่าย
+  · จุดสำคัญ (hook, จุดพลิก, ประโยคเด็ด, ช็อตจบค้าง) ใช้ ECU หรือ CU ทุกครั้ง
+- ระบุจังหวะของแต่ละช็อต: HOOK / SETUP / CONFLICT / TWIST / CLIFF
 - ใช้สถานที่ไม่เกิน 2 แห่งต่อตอน กำหนดไว้ใน LOCATIONS แล้วทุกช็อตอ้างรหัสสถานที่ ช่วงเวลา/แสงเหมือนกันทั้งตอน
 - {speech} เขียนตัวเลขเป็นคำอ่าน ไม่มีคำหยาบ ไม่มีเนื้อหาทางเพศหรือความรุนแรงรุนแรง
 - ห้ามอ้างอิงละคร/ตัวละคร/แบรนด์ที่มีอยู่จริง
@@ -32,8 +82,8 @@ LOCATIONS_START
  ตัวอย่าง: L1 || wooden bridge over a misty gorge, red paper lanterns on the rails, full moon at night, cold blue light)
 LOCATIONS_END
 SHOTS_START
-(ช็อตละบรรทัด รูปแบบ: รหัสคนพูด || ประโยคที่พูด (ไทย) || รหัสทุกคนที่เห็นในเฟรม คั่นด้วย , || รหัสสถานที่ || English: camera framing, action, emotion, where they stand in the place
- ตัวอย่าง: B || แต่งตัวแบบนี้มาทำงานเหรอ || B || L1 || close-up, arrogant smirk, standing at the left rail)
+(ช็อตละบรรทัด รูปแบบ: รหัสคนพูด || ประโยคที่พูด (ไทย) || รหัสทุกคนที่เห็นในเฟรม คั่นด้วย , || รหัสสถานที่ || มุมกล้อง || จังหวะ || English: action, emotion, where they stand in the place
+ ตัวอย่าง: B || แต่งตัวแบบนี้มาทำงานเหรอ || B || L1 || CU || HOOK || arrogant smirk, arms crossed, standing at the left rail)
 SHOTS_END
 SUMMARY_START
 (สรุปเหตุการณ์ในตอนนี้ 3-4 ประโยค และปมที่ค้างไว้ สำหรับเขียนตอนต่อไป)
@@ -43,13 +93,15 @@ CAPTION_START
 CAPTION_END"""
 
 
-def write_episode(premise, cast, shots=16, seconds=150, log=print, speech="ภาษาพูดธรรมชาติแบบละครไทย"):
-    """cast: [{code, name, role}] → {title, hook, locations:{code: desc}, shots:[{who, line, in, loc, action}], ...}."""
+def write_episode(premise, cast, shots=16, seconds=150, log=print, speech="ภาษาพูดธรรมชาติแบบละครไทย", genre=""):
+    """cast: [{code, name, role}] → {title, hook, locations:{code: desc}, shots:[{who, line, in, loc, cam, beat, action}]}."""
     p = meta.page()
     meta.new_chat(p)
     chats = meta._chat_links(p)
     roster = "\n".join(f"- {c['code']}: {c['name']} — {c['role']}" for c in cast)
-    meta.send(p, DRAMA_PROMPT.format(premise=premise, cast=roster, shots=shots, seconds=seconds, speech=speech))
+    rules = (GENRES.get(genre) or GENRES["thai"])["rules"]
+    meta.send(p, DRAMA_PROMPT.format(premise=premise, cast=roster, shots=shots, seconds=seconds, speech=speech,
+                                     rules=rules))
     txt = meta._wait_stable(p, lambda t: t.count("CAPTION_END") >= 2, before=chats, timeout=300)
     codes = {c["code"] for c in cast}
     locs = {}
@@ -65,8 +117,13 @@ def write_episode(premise, cast, shots=16, seconds=150, log=print, speech="ภ�
         if len(parts) >= 4 and parts[0] in codes and parts[1]:
             inf = [c.strip() for c in parts[2].split(",") if c.strip() in codes] or [parts[0]]
             loc = parts[3] if len(parts) >= 5 and parts[3] in locs else (next(iter(locs), "") if locs else "")
+            cam = next((x.upper() for x in parts[4:-1] if x.upper() in CAMS), "")
+            beat = next((x.upper() for x in parts[4:-1] if x.upper() in ("HOOK", "SETUP", "CONFLICT", "TWIST", "CLIFF")), "")
             act = re.sub(r"(?i)^english( description of the shot)?:\s*", "", parts[-1])
-            out["shots"].append({"who": parts[0], "line": parts[1], "in": inf, "loc": loc, "action": act})
+            if not cam:  # older format or a missing framing: key beats get a close-up, the rest a medium close-up
+                cam = "CU" if beat in ("HOOK", "TWIST", "CLIFF") else ("TWO" if len(inf) > 1 else "MCU")
+            out["shots"].append({"who": parts[0], "line": parts[1], "in": inf, "loc": loc, "cam": cam, "beat": beat,
+                                 "action": act})
     if len(out["shots"]) < 3:
         raise RuntimeError("อ่านบทละครจากคำตอบของ meta.ai ไม่ได้ — ลองใหม่")
     return out
@@ -132,20 +189,23 @@ def make_shot(d, ep, k, cast, faces, log=print, style=STYLE):
     log(f"ช็อต {k + 1}/{len(ep['shots'])}: {c['name']}")
     inf = [x for x in (s.get("in") or [s["who"]]) if x in by]
     inf = [s["who"]] + [x for x in inf if x != s["who"]]  # speaker's photo first
-    who = "; ".join(f"photo {n + 1} = {by[x]['name']}, {_short(library.get('model', by[x]['model_id'])['look'], 130)}"
+    who = "; ".join(f"photo {n + 1} = {by[x]['name']}, "
+                    f"{_short(library.get('model', by[x]['model_id'])['look'], 130 if len(inf) == 1 else 95)}"
                     for n, x in enumerate(inf))
     only = "" if len(inf) > 1 else " Only this one person in frame."
     photos = [faces[x] for x in inf]
     place = ""
     loc = s.get("loc") or ""
     if loc and (ep.get("locations") or {}).get(loc):
-        place = f" Place: {_short(ep['locations'][loc], 150)}."
+        place = f" Place: {_short(ep['locations'][loc], 150 if len(inf) == 1 else 100)}."
         ref = os.path.join(d, "locs", f"{loc}.jpg")
         if os.path.exists(ref):  # later shots at the same place: show it the place we already filmed
             photos.append(ref)
             place += f" Photo {len(photos)} = this place: same setting and light, not its people."
     # meta.ai answers "Something went wrong" to long prompts (~1000+ chars): keep every part short
-    prompt = (f"Vertical 9:16 {_short(style, 110)}.{place} {_short(s['action'], 120)}.{only} {who}. "
+    cam = CAMS.get(s.get("cam") or "", "")
+    prompt = (f"Vertical 9:16 {_short(style, 110)}.{place} Camera: {cam or 'medium close-up'}. "
+              f"{_short(s['action'], 110)}.{only} {who}. {FACE_RULE}. "
               "Same faces and hair as the character photos, not their backgrounds. "
               f"{c['name']} speaks Thai only, no subtitles, and says exactly: \"{s['line']}\"")
     for attempt in range(3):  # meta.ai sometimes answers "Something went wrong": a fresh chat usually works
@@ -238,12 +298,15 @@ def list_series():
     return out
 
 
-def new_series(title, world, cast, style="", speech="", shots=16, seconds=150):
-    """cast: [{code, name, role, model_id}] — the same characters (and face photos) in every episode."""
+def new_series(title, world, cast, style="", speech="", shots=16, seconds=150, genre=""):
+    """cast: [{code, name, role, model_id}] — the same characters (and face photos) in every episode.
+    genre: GENRES key; its look and dialogue style fill in style/speech when those are left empty."""
     if not title.strip() or not cast:
         raise ValueError("ใส่ชื่อเรื่องและตัวละครอย่างน้อย 1 ตัว")
-    sr = {"id": _sid(title), "title": title.strip(), "world": world.strip(), "cast": cast,
-          "style": style.strip() or STYLE, "speech": speech.strip() or "ภาษาพูดธรรมชาติแบบละครไทย",
+    g = GENRES.get(genre) or {}
+    sr = {"id": _sid(title), "title": title.strip(), "world": world.strip(), "cast": cast, "genre": genre or "thai",
+          "style": style.strip() or g.get("style") or STYLE,
+          "speech": speech.strip() or g.get("speech") or "ภาษาพูดธรรมชาติแบบละครไทย",
           "shots": int(shots or 16), "seconds": int(seconds or 150), "episodes": [], "created": time.time()}
     save_series(sr)
     return sr
@@ -265,6 +328,13 @@ def _premise(sr, n, idea):
     return (f"ซีรีส์ \"{sr['title']}\" ตอนที่ {n}\nโลก/แนวเรื่อง: {sr['world']}\n"
             + (f"เรื่องที่ผ่านมา:\n{story}\n" if story else "นี่คือตอนแรก ปูตัวละครและความขัดแย้งหลัก\n")
             + (f"ตอนนี้ให้เกิด: {idea}" if idea else "ให้เดินเรื่องต่อจากปมที่ค้างไว้ และจบค้างไปตอนต่อไป"))
+
+
+def _guess_genre(style):
+    """Series made before genres existed: tell the genre from its look."""
+    st = style.lower()
+    return ("wuxia" if "wuxia" in st else "korean" if "korean" in st else "thai_horror" if "horror" in st
+            else "thai_soap" if "soap" in st else "thai")
 
 
 def step(job_dir, a, log=print):
@@ -291,7 +361,8 @@ def step(job_dir, a, log=print):
         premise = _premise(sr, n, a.get("idea") or next((e.get("idea", "") for e in sr["episodes"] if e["n"] == n), "")) \
             if sr else a["premise"]
         ep = write_episode(premise, cast, int((sr or a).get("shots") or 6), int((sr or a).get("seconds") or 60), log,
-                           (sr or {}).get("speech") or a.get("speech") or "ภาษาพูดธรรมชาติแบบละครไทย")
+                           (sr or {}).get("speech") or a.get("speech") or "ภาษาพูดธรรมชาติแบบละครไทย",
+                           (sr or {}).get("genre") or a.get("genre") or _guess_genre((sr or a).get("style") or ""))
         ep.update(premise=premise, cast=cast, style=style, series=(sr or {}).get("id"), n=n)
         json.dump(ep, open(ep_path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
         mark(title=ep["title"], status="ทำหน้าตัวละคร")

@@ -1129,25 +1129,48 @@ def split_for_shots(lines, nshots, max_chars=120):
     lines = [l for l in lines if l.strip()]
     lab = lambda l: (l.split("||")[1] if "||" in l else l).strip()
     spk = lambda l: l.split("||")[0].strip()
-    stop = next((i for i, l in enumerate(lines) if "พอเลย" in lab(l)), 0)
-    head, rest = lines[:stop + 1], lines[stop + 1:]
-    groups = [head]
-    if nshots > 1:
-        total = sum(len(spk(l)) for l in rest) or 1
-        per, cur, acc = total / (nshots - 1), [], 0
-        for l in rest:
-            cur.append(l)
-            acc += len(spk(l))
-            if acc >= per * len(groups) and len(groups) < nshots - 1:
-                groups.append(cur)
-                cur = []
-        groups.append(cur)
-    else:
-        groups[0] += rest
-    dropped = []
-    for g in groups:
-        while sum(len(spk(l)) for l in g) > max_chars and len(g) > 2:
-            dropped.append(g.pop(len(g) // 2))
+    stop = next((i for i, l in enumerate(lines) if "พอเลย" in lab(l)), None)
+    # The "problem" angle has a พอเลย! beat that closes shot 1; story/top3 scripts have none, so every line is
+    # shared by character count (before 2026-12-02 shot 1 then held only the first line and the others overflowed,
+    # dropping "หนึ่ง/สอง" of top-3 clips).
+    import itertools
+    size = lambda g: sum(len(spk(l)) for l in g)
+
+    def share(rest, k):
+        """Split rest into k consecutive groups with the smallest largest group."""
+        if k <= 1 or len(rest) <= 1:
+            return [rest]
+        best = None
+        for cuts in itertools.combinations(range(1, len(rest)), min(k - 1, len(rest) - 1)):
+            gs = [rest[a:b] for a, b in zip((0,) + cuts, cuts + (len(rest),))]
+            if best is None or max(map(size, gs)) < max(map(size, best)):
+                best = gs
+        return best
+
+    def plan(ls):
+        if stop is None:
+            return share(ls, nshots)
+        at = ls.index(lines[stop])
+        return [ls[:at + 1]] + share(ls[at + 1:], nshots - 1)
+
+    if stop is not None and nshots <= 1:
+        return [lines], []
+    # Over the limit: drop a line from the fullest shot — never the hook, the problem beat, the last line (call to
+    # action) or a numbered point ("1. …") of a top-3 list while anything else can go.
+    numbered = lambda l: bool(re.match(r"\s*\d+\s*[.)]", lab(l)))
+    keep = {0, len(lines) - 1} | ({stop} if stop is not None else set())
+    ls, dropped = list(lines), []
+    groups = plan(ls)
+    while max(map(size, groups)) > max_chars:
+        pool = [l for l in ls if lines.index(l) not in keep]
+        pool = [l for l in pool if not numbered(l)] or pool
+        if not pool:
+            break
+        # the line whose removal leaves the smallest fullest shot (fewest lines lost overall)
+        out = min(pool, key=lambda l: max(map(size, plan([x for x in ls if x is not l]))))
+        ls.remove(out)
+        dropped.append(out)
+        groups = plan(ls)
     return [g for g in groups if g], dropped
 
 

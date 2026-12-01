@@ -142,8 +142,16 @@ def load(bid):
 def save(b):
     os.makedirs(os.path.dirname(_path(b["id"])), exist_ok=True)
     tmp = _path(b["id"]) + ".tmp"
-    json.dump(b, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    os.replace(tmp, _path(b["id"]))
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(b, f, ensure_ascii=False, indent=1)
+    for n in range(20):  # OneDrive/antivirus briefly lock batch.json while syncing ([WinError 5] Access is denied)
+        try:
+            os.replace(tmp, _path(b["id"]))
+            return
+        except PermissionError:
+            if n == 19:
+                raise
+            time.sleep(0.5)
 
 
 def create(items, settings, name=""):

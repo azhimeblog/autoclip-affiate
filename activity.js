@@ -10,7 +10,9 @@
   #acAct .dot.on{background:#3ecf6a;animation:acp 1.2s infinite}
   #acAct .dot.err{background:#ef5350}
   @keyframes acp{50%{opacity:.35}}
-  #acAct .now{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #acAct .now{flex:1;min-width:0}
+  #acAct .now .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #acAct .now .s{color:#cfd2da;font-size:12.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   #acAct .tog{opacity:.6}
   #acAct .body{display:none;border-top:1px solid #2c303a;max-height:46vh;overflow:auto;padding:6px 12px 10px}
   #acAct.open .body{display:block}
@@ -42,8 +44,9 @@
       const dot = $(".dot");
       if (r.running) {
         dot.className = "dot on";
-        $(".now").innerHTML = `<b>${esc(r.running.label)}</b> · ${esc(r.running.last)}` +
-          (r.running.started ? ` <span style="color:#7d8290">(${dur(r.now - r.running.started)})</span>` : "");
+        $(".now").innerHTML = `<div class="t"><b>${esc(r.running.label)}</b>` +
+          (r.running.started ? ` <span style="color:#7d8290">· ทำมา ${dur(r.now - r.running.started)}</span>` : "") +
+          `</div><div class="s">${esc(r.running.last)}</div>`;
       } else {
         const last = feed[feed.length - 1];
         dot.className = "dot" + (last && /^ผิดพลาด/.test(last.msg) ? " err" : "");
@@ -51,7 +54,7 @@
       }
       $(".q").textContent = r.queued.length ? `รอคิว: ${r.queued.join(", ")}` : "ไม่มีงานรอคิว";
       $(".log").innerHTML = feed.slice(-60).reverse().map(e =>
-        `<div class="row ${/^ผิดพลาด/.test(e.msg) ? "err" : /^เสร็จ/.test(e.msg) ? "ok" : ""}"><time>${hm(e.t)}</time>` +
+        `<div class="row ${/ผิดพลาด|ไม่สำเร็จ|หลุดอ่าน/.test(e.msg) ? "err" : /เสร็จ ✓/.test(e.msg) ? "ok" : ""}"><time>${hm(e.t)}</time>` +
         `<b>${esc(e.label)}</b><span>${esc(e.msg)}</span></div>`).join("") || `<div class="q">ยังไม่มีบันทึก</div>`;
     } catch (e) {
       $(".dot").className = "dot err"; $(".now").textContent = "ติดต่อเซิร์ฟเวอร์ไม่ได้ — watchdog จะเปิดให้ใหม่";

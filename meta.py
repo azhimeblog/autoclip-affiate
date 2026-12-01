@@ -284,11 +284,31 @@ def _follow_new_chat(p, before):
     return False
 
 
+PROGRESS = None  # set by auto.make_clip: callable(msg) that writes to the task log / web activity panel
+
+
+def _progress(msg):
+    if PROGRESS:
+        try:
+            PROGRESS(msg)
+        except Exception:
+            pass
+
+
+def _mmss(s):
+    s = int(s)
+    return f"{s // 60}:{s % 60:02d} นาที" if s >= 60 else f"{s} วิ"
+
+
 def _wait_stable(p, need, timeout=180, before=None):
     """Wait until body text contains `need` after the last prompt and stops changing."""
-    end = time.time() + timeout
-    last, same = "", 0
+    start = time.time()
+    end = start + timeout
+    last, same, told = "", 0, start
     while time.time() < end:
+        if time.time() - told >= 20:
+            told = time.time()
+            _progress(("กำลังพิมพ์คำตอบ" if last and need(last) else "รอ meta.ai ตอบ") + f" {_mmss(told - start)}")
         if before is not None and not need(last):
             _follow_new_chat(p, before)
         txt = p.inner_text("body")
@@ -528,9 +548,15 @@ def gen_video(prompt, out_dir, prefix="Animate: ", image=None, timeout=300):
     before = set(_video_srcs(p))
     chats = _chat_links(p)
     send(p, prefix + prompt, image)
-    end = time.time() + timeout
+    _progress("ส่งคำสั่งเจนวิดีโอแล้ว รอ meta.ai สร้าง…")
+    start = time.time()
+    end = start + timeout
+    told = start
     while time.time() < end:
         time.sleep(4)
+        if time.time() - told >= 20:
+            told = time.time()
+            _progress(f"รอวิดีโอเจน {_mmss(told - start)} (ปกติ 1–3 นาที)")
         _follow_new_chat(p, chats)
         new = [s for s in _video_srcs(p) if s not in before]
         if not new:
@@ -542,6 +568,7 @@ def gen_video(prompt, out_dir, prefix="Animate: ", image=None, timeout=300):
             if re.search(r"didn.t go through|overloaded", tail):
                 raise RuntimeError("meta.ai ระบบเจนวิดีโอคนใช้เยอะ (overloaded) — ลองใหม่อีกสักพัก")
         if new:
+            _progress(f"วิดีโอมาแล้ว ({_mmss(time.time() - start)}) กำลังดาวน์โหลด")
             time.sleep(6)  # let all variants appear
             return grab_videos(out_dir, skip=before)
     raise TimeoutError("ยังไม่เห็นวิดีโอใน meta.ai — ถ้าคุณกดเจนเองในหน้าต่าง Chrome แล้ว ใช้ปุ่ม 'ดึงวิดีโอจากหน้า meta.ai'")

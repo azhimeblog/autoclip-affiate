@@ -195,13 +195,22 @@ def make_clip(b, i, log):
     d = os.path.join(JOBS, job)
     os.makedirs(os.path.join(d, "clips"), exist_ok=True)
     it["job"] = job
+    raw, n, t0 = log, len(b["items"]), time.time()
+
+    def log(m):
+        # every line says which clip: "[1/2] หม้อชาบู KAWU · …" (activity panel on the web pages)
+        name = re.sub(r"\s+", " ", it.get("title") or it.get("catalog") or "")[:32]
+        raw(f"[{i + 1}/{n}] {name} · {m}")
 
     def step(name):
         if stop():
             raise InterruptedError("หยุดโดยผู้ใช้")
         it["status"] = name
         save(b)
-        log(f"[{i + 1}/{len(b['items'])}] {name}")
+        log(f"{name} (เริ่มคลิปนี้มา {int(time.time() - t0) // 60} นาที)" if time.time() - t0 > 60 else name)
+
+    # meta.ai waits (script answer, video generation) report how long they have been waiting
+    meta.PROGRESS = lambda m: log(f"{it.get('status', '')} — {m}")
 
     img = None
     if it.get("catalog"):
@@ -258,7 +267,7 @@ def make_clip(b, i, log):
         it["hook"], it["hooks"], it["script"] = hook, hooks, script
         clips += [os.path.join(d, "clips", f) for f in old[-3:]]
     else:
-        step("meta.ai เขียนบท")
+        step("คิดสคริปต์ (meta.ai เขียนบท)")
         details = info["description"][:1200]
         if not info.get("sold") and it.get("sold"):  # Shopee's page API often hides the count; the CSV has it
             info["sold_text"] = it["sold"]
@@ -273,7 +282,7 @@ def make_clip(b, i, log):
                               img, st.get("hook") or "question", st.get("humor", True), st.get("story") or "classic",
                               _model_face(st))
 
-        step("ตรวจบทกับข้อมูลร้าน")
+        step("ตรวจสคริปต์กับข้อมูลร้าน")
         script, notes = rule_fix(s["script"])
         hooks = s.get("hooks") or ([s["hook"]] if s.get("hook") else [])
         try:
@@ -325,7 +334,7 @@ def make_clip(b, i, log):
             it["flags"] += [f"ตัดบรรทัดออกเพราะยาวเกิน 10 วิของช็อต: {l.split('||')[0].strip()}" for l in dropped]
             shots = shots[:len(groups)]
         for k, shot in enumerate(shots):
-            step(f"meta.ai สร้างช็อต {k + 1}/{len(shots)}" + (f" · {model['name']}" if model and model.get("name") else ""))
+            step(f"เจนวิดีโอ ช็อต {k + 1}/{len(shots)} (meta.ai)" + (f" · {model['name']}" if model and model.get("name") else ""))
             full = library.shot_text(shot, model)
             face = library.photo_path(model)
             if face:  # first attached photo = the presenter, second = the product
@@ -348,7 +357,7 @@ def make_clip(b, i, log):
     if not clips:
         raise RuntimeError("ไม่ได้ภาพวิดีโอเลย")
 
-    step("พากย์ + ซับ + ตัดต่อ")
+    step("ตัดต่อ: พากย์เสียง + ใส่ซับ + รวมคลิป")
     lines = [l for l in script.splitlines() if l.strip()]
     if voice == pipeline.META_VOICE and groups and len(clips) >= len(groups):
         out, notes2 = pipeline.render_meta(d, clips[:len(groups)], groups, hook, st.get("hl_style") or "keyword",
@@ -458,6 +467,7 @@ def run(bid, log=print):
             break
         try:
             make_clip(b, i, log)
+            log(f"[{i + 1}/{len(b['items'])}] เสร็จ ✓ {b['items'][i].get('video', '')}")
         except InterruptedError:
             b["items"][i]["status"] = "หยุด"
             save(b)
@@ -485,6 +495,7 @@ def run(bid, log=print):
                 if bid in STOP:
                     break
                 time.sleep(1)
+    meta.PROGRESS = None
     b = load(bid)
     write_manifest(b)
     return {"id": bid, "done": sum(1 for it in b["items"] if it["status"] == "เสร็จ"), "total": len(b["items"])}

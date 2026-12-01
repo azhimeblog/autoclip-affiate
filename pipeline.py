@@ -150,6 +150,11 @@ def google_tts(text, voice, style="", _tries=3):
         # last try: the script alone, no directive or style line at all, so there is nothing to read out
         plain = k == _tries - 2
         print("Gemini TTS read the instructions aloud: asking again" + (" (script only)" if plain else ""), flush=True)
+        try:
+            import meta
+            meta._progress("เสียงพากย์หลุดอ่านคำสั่งภาษาอังกฤษ — พากย์ใหม่" + (" (ส่งแค่บท)" if plain else ""))
+        except Exception:
+            pass
         out = _google_tts_once(text, voice, style, plain=plain)
     return out
 

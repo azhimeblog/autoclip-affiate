@@ -470,6 +470,7 @@ header>button,header>a{white-space:nowrap}
         <div></div>
       </div>
       <label>ตัวละคร (รหัส · ชื่อในเรื่อง · บทบาท/นิสัย · หน้าจากคลังนายแบบ)</label>
+      <p class="small" style="margin:0 0 6px">ไม่ต้องใส่ก็ได้: ปล่อยว่างแล้ว meta.ai จะออกแบบตัวละครให้ 3 ตัวตามแนวเรื่อง · ใส่แค่ชื่อกับบทบาทแล้วเลือก "✨ สร้างหน้าใหม่ให้" ระบบจะสร้างหน้าตาให้เอง · ถ้าเว้นช่องแนวเรื่องว่าง ระบบเขียนโลกของเรื่องให้ด้วย</p>
       <div id="dcast"></div>
       <div class="btns"><button class="ghost" onclick="dramaCastRow()">+ ตัวละคร</button>
         <button class="acc" style="background:#b8325a" onclick="dramaCreate()">สร้างซีรีส์</button></div>
@@ -884,7 +885,7 @@ function setMode(m){
 function dramaCastRow(v){
   v = v || {};
   const i = $('dcast').children.length, code = v.code || String.fromCharCode(65 + i);
-  const opts = (LIB.models || []).map(m => `<option value="${m.id}" ${m.id===v.model_id?'selected':''}>${pesc(m.name)}${m.photo?' 📷':''}</option>`).join('');
+  const opts = `<option value="0" ${!v.model_id?'selected':''}>✨ สร้างหน้าใหม่ให้</option>` + (LIB.models || []).map(m => `<option value="${m.id}" ${m.id===v.model_id?'selected':''}>${pesc(m.name)}${m.photo?' 📷':''}</option>`).join('');
   const d = document.createElement('div'); d.className = 'row3'; d.style.marginBottom = '6px';
   d.innerHTML = `<div style="display:flex;gap:6px"><input class="dc" value="${code}" style="width:46px"><input class="dn" placeholder="ชื่อ" value="${pesc(v.name||'')}"></div>
     <div><input class="dr" placeholder="บทบาท/นิสัย" value="${pesc(v.role||'')}"></div><div><select class="dm">${opts}</select></div>`;
@@ -912,7 +913,7 @@ function dramaShow(){
   const sr = DSER.find(s => s.id === $('dser').value);
   if (!sr){ $('dview').innerHTML = ''; return; }
   const pages = (LIB.pages || []).map(p => `<option value="${p.id}">${pesc(p.name)}</option>`).join('');
-  const cast = sr.cast.map(c => `${pesc(c.name)} (${c.code})`).join(' · ');
+  const cast = sr.cast.length ? sr.cast.map(c => `${pesc(c.name)} (${c.code})`).join(' · ') : '✨ meta.ai จะออกแบบให้ตอนเริ่มตอนแรก';
   const rows = sr.episodes.map(e => {
     const done = e.status === 'เสร็จ', base = `/dramafiles/${e.job}/`;
     return `<tr><td>${e.n}</td><td>${pesc(e.title || e.idea || '')}</td>

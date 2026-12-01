@@ -93,6 +93,62 @@ CAPTION_START
 CAPTION_END"""
 
 
+CAST_PROMPT = """ออกแบบตัวละครหลักสำหรับละครสั้นแนวตั้ง ภาษาไทย
+ชื่อเรื่อง: {title}
+แนวเรื่อง: {genre}
+ขนบของแนวนี้: {rules}
+โลก/เรื่องหลัก: {world}
+ตัวละครที่ผู้ใช้กำหนดไว้แล้ว (ต้องใช้ตามนี้ ชื่อและรหัสห้ามเปลี่ยน แค่ใส่หน้าตาให้):
+{given}
+- รวมแล้วมีตัวละครที่พูดได้ {n} ตัว ถ้ายังไม่ครบให้เพิ่มตัวที่ทำให้เรื่องมีความขัดแย้ง (เช่น พระเอก นางเอก ตัวร้าย)
+- ชื่อเข้ากับแนวเรื่อง หน้าตาแต่ละตัวต่างกันชัดเจน (อายุ ทรงผม การแต่งตัว) จำได้ทันทีในช็อตโคลสอัพ
+- ห้ามใช้ชื่อหรือหน้าตาของดาราหรือคนจริง
+ตอบตามรูปแบบนี้เท่านั้น:
+WORLD_START
+(ถ้าโลก/เรื่องหลักข้างบนว่าง: เขียนโลก ความขัดแย้งหลัก และเป้าหมายตัวเอก 3-4 ประโยค ถ้าไม่ว่างให้ตอบ -)
+WORLD_END
+CAST_START
+(ตัวละครละบรรทัด รูปแบบ: รหัส || ชื่อ || บทบาท/นิสัย (ไทย สั้นๆ) || English look: nationality, age, face, hair, outfit kept the same in every episode
+ ตัวอย่าง: A || แพรวา || นางเอก ลูกคนใช้ ใจสู้ ไม่ยอมคน || Thai woman, 24, oval face, long straight black hair, simple white blouse and navy skirt)
+CAST_END"""
+
+
+def build_cast(sr, log=print, n=3):
+    """Fill in a series' cast with meta.ai: invent characters when none were given, and give every character
+    without a model a look; each becomes a drama model (its face is made from the look at the first shot)."""
+    g = GENRES.get(sr.get("genre")) or GENRES["thai"]
+    given = [c for c in sr.get("cast") or [] if c.get("name")]
+    p = meta.page()
+    meta.new_chat(p)
+    chats = meta._chat_links(p)
+    lines = "\n".join(f"- {c['code']}: {c['name']} — {c.get('role') or '-'}" for c in given) or "- (ยังไม่มี ออกแบบใหม่ทั้งหมด)"
+    meta.send(p, CAST_PROMPT.format(title=sr["title"], genre=g["label"], rules=g["rules"], world=sr.get("world") or "-",
+                                    given=lines, n=max(n, len(given))))
+    txt = meta._wait_stable(p, lambda t: t.count("CAST_END") >= 2, before=chats, timeout=240)
+    world = meta._block(txt, "WORLD").strip()
+    if not (sr.get("world") or "").strip() and world and world not in ("-", "(-)"):
+        sr["world"] = world
+    by = {c["code"]: c for c in given}
+    out = []
+    for l in meta._block(txt, "CAST").splitlines():
+        parts = [x.strip(" -•*\"") for x in l.split("||")]
+        if len(parts) < 4 or not re.fullmatch(r"[A-Z]", parts[0]):
+            continue
+        c = dict(by.get(parts[0]) or {"code": parts[0], "name": parts[1], "role": parts[2]})
+        look = re.sub(r"(?i)^english look:\s*", "", parts[3])
+        if not c.get("model_id"):
+            c["model_id"] = library.save("model", {"name": f"{c['name']} ({sr['title'][:20]})", "look": look,
+                                                    "face": 1, "kind": "drama"})
+            log(f"สร้างตัวละคร {c['name']}: {look[:70]}")
+        out.append(c)
+    out += [c for c in given if c["code"] not in {x["code"] for x in out} and c.get("model_id")]
+    if not out:
+        raise RuntimeError("meta.ai ออกแบบตัวละครไม่สำเร็จ — ลองใหม่")
+    sr["cast"] = out
+    save_series(sr)
+    return sr
+
+
 def write_episode(premise, cast, shots=16, seconds=150, log=print, speech="ภาษาพูดธรรมชาติแบบละครไทย", genre=""):
     """cast: [{code, name, role}] → {title, hook, locations:{code: desc}, shots:[{who, line, in, loc, cam, beat, action}]}."""
     p = meta.page()
@@ -301,8 +357,9 @@ def list_series():
 def new_series(title, world, cast, style="", speech="", shots=16, seconds=150, genre=""):
     """cast: [{code, name, role, model_id}] — the same characters (and face photos) in every episode.
     genre: GENRES key; its look and dialogue style fill in style/speech when those are left empty."""
-    if not title.strip() or not cast:
-        raise ValueError("ใส่ชื่อเรื่องและตัวละครอย่างน้อย 1 ตัว")
+    if not title.strip():
+        raise ValueError("ใส่ชื่อเรื่องก่อน")
+    # no cast, or rows without a face from the library: build_cast() designs them at the first episode
     g = GENRES.get(genre) or {}
     sr = {"id": _sid(title), "title": title.strip(), "world": world.strip(), "cast": cast, "genre": genre or "thai",
           "style": style.strip() or g.get("style") or STYLE,
@@ -342,6 +399,10 @@ def step(job_dir, a, log=print):
     until the last unit, which returns the finished result. State lives in episode.json, so a restart resumes."""
     import cover
     sr = load_series(a["series"]) if a.get("series") else None
+    if sr and (not sr.get("cast") or any(not c.get("model_id") for c in sr["cast"])):
+        log("meta.ai ออกแบบตัวละคร")
+        build_cast(sr, log)
+        return {"_next": True, "stage": "cast"}
     n = int(a.get("n") or 1)
     cast = sr["cast"] if sr else a["cast"]
     style = (sr or {}).get("style") or a.get("style") or STYLE

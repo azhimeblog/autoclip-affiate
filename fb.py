@@ -59,6 +59,21 @@ def look(out_png, url=None, clicks=(), wait=4):
 
 
 CREATE = "https://www.facebook.com/reels/create/?surface=ADDL_PROFILE_PLUS"
+LANG_URL = "https://www.facebook.com/settings/?tab=language"
+
+
+def _ensure_english(p):
+    """Every button AutoClip presses is found by its English text, so a Thai (or other) Facebook UI breaks
+    switching profiles and posting halfway. Stop early with a clear fix instead."""
+    try:
+        lang = (p.evaluate("() => document.documentElement.lang") or "").lower()
+    except Exception:
+        return
+    if lang and not lang.startswith("en"):
+        raise RuntimeError(
+            f"Facebook ของบัญชีนี้แสดงเป็นภาษา '{lang}' แต่ AutoClip กดปุ่ม Facebook ได้เฉพาะเมนูภาษาอังกฤษ — "
+            "เปลี่ยนภาษา Facebook เป็น English (US) ก่อน: หน้าแรก AutoClip → เมนูล็อกอิน → 'ตั้งภาษา Facebook เป็น English' "
+            "(หรือ Facebook → การตั้งค่า → ภาษาและภูมิภาค → ภาษาของ Facebook) แล้วสั่งโพสต์ใหม่")
 
 
 def _vis(p, css):
@@ -98,6 +113,7 @@ def post_reel(video, caption, product_link, link_name="", when=None, ai_label=Tr
     p.bring_to_front()
     if "login" in p.url:
         raise RuntimeError("Facebook หลุดล็อกอิน — กดปุ่มล็อกอิน Facebook ก่อน")
+    _ensure_english(p)
     _wait_for(p, lambda: p.locator("input[type=file]").count() > 0, 40, "ช่องอัปโหลดวิดีโอ")
     log("อัปโหลดคลิป")
     p.locator("input[type=file]").first.set_input_files(video)
@@ -332,6 +348,7 @@ def comment_link(url, text, page=None, log=print):
         switch_profile(page, log)
     p = _tab()
     p.goto(url, wait_until="domcontentloaded")
+    _ensure_english(p)
     box = None
     for n in range(20):
         time.sleep(1.5)
@@ -372,7 +389,7 @@ def current_profile(p):
         p.goto("https://www.facebook.com/", wait_until="domcontentloaded")
     for _ in range(15):
         t = p.evaluate("() => document.body.innerText")
-        m = re.search(r"What's on your mind, (.+?)\?", t)
+        m = re.search(r"(?:What's on your mind, |คุณกำลังคิดอะไรอยู่\s*)(.+?)\s*\?", t)
         if m:
             return m.group(1).strip()
         time.sleep(1)
@@ -384,6 +401,9 @@ def switch_profile(name, log=print):
     p = _tab()
     p.goto("https://www.facebook.com/", wait_until="domcontentloaded")
     time.sleep(4)
+    if "login" in p.url:
+        raise RuntimeError("Facebook หลุดล็อกอิน — กดปุ่มล็อกอิน Facebook ก่อน")
+    _ensure_english(p)
     if current_profile(p) == name:
         return
     log(f"สลับไปเพจ {name}")

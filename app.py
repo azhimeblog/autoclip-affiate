@@ -155,6 +155,8 @@ def run_task(t):
             return meta.login(["https://shopee.co.th/buyer/login", "https://affiliate.shopee.co.th/"])
         if a.get("site") == "facebook":
             return meta.login(["https://www.facebook.com/", "https://www.facebook.com/professional_dashboard/"])
+        if a.get("site") == "fblang":  # AutoClip reads Facebook's English buttons: user switches the UI language
+            return meta.login(["https://www.facebook.com/settings/?tab=language"])
         if a.get("site") == "google":  # AI Studio web TTS: the fallback when the Gemini API quota is used up
             return meta.login(["https://aistudio.google.com/generate-speech"])
         return meta.login()

@@ -131,32 +131,37 @@ def _directive_leaked(path):
         a = np.frombuffer(raw, np.float32)  # whisper takes an array (a path fails here, see HANDOFF)
         segs, _ = _whisper_model().transcribe(a, vad_filter=True)
         said = " ".join(s.text for s in segs).lower()
-    except Exception:
+    except Exception as e:
+        print("directive check failed:", repr(e), flush=True)
         return False
-    return bool(re.search(r"\b(read|script|markers?|instructions?|pause briefly|aloud)\b", said))
+    leaked = bool(re.search(r"\b(read|script|markers?|instructions?|pause briefly|aloud)\b", said))
+    print("directive check:", "LEAKED" if leaked else "ok", said[:80], flush=True)
+    return leaked
 
 
 def google_tts(text, voice, style="", _tries=3):
     """Whole script in one request (free-tier quotas count requests). Returns a cached 24 kHz wav path.
     A take where the directive leaked into the audio is thrown away and asked for again (up to _tries)."""
     out = _google_tts_once(text, voice, style)
-    for _ in range(_tries - 1):
+    for k in range(_tries - 1):
         if not _directive_leaked(out):
             break
-        print("Gemini TTS read the instructions aloud: asking again", flush=True)
         os.remove(out)
-        out = _google_tts_once(text, voice, style)
+        # last try: the script alone, no directive or style line at all, so there is nothing to read out
+        plain = k == _tries - 2
+        print("Gemini TTS read the instructions aloud: asking again" + (" (script only)" if plain else ""), flush=True)
+        out = _google_tts_once(text, voice, style, plain=plain)
     return out
 
 
-def _google_tts_once(text, voice, style=""):
+def _google_tts_once(text, voice, style="", plain=False):
     os.makedirs(CACHE, exist_ok=True)
     model = _google_model()
-    key = hashlib.sha1(f"g2|{voice}|{model}|{style}|{text}".encode()).hexdigest()[:16]  # bump g2 when the prompt changes
+    key = hashlib.sha1(f"g2|{voice}|{model}|{style}|{text}".encode()).hexdigest()[:16] + ("p" if plain else "")  # bump g2 when the prompt changes
     out = os.path.join(CACHE, key + ".wav")
     if not os.path.exists(out):
         # English directive + explicit "do not read" — a bare Thai style line got read aloud as narration.
-        prompt = ("Read ONLY the Thai script between the ### markers aloud, in Thai. "
+        prompt = text if plain else ("Read ONLY the Thai script between the ### markers aloud, in Thai. "
                   "Never say these instructions or the markers. Pause briefly after each line."
                   + (f" Speaking style: {style.strip()}" if style.strip() else "")
                   + "\n###\n" + text + "\n###")

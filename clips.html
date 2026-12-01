@@ -80,7 +80,7 @@ dialog::backdrop { background: rgba(10,12,16,.6); }
 </head>
 <body>
 <header><div class="bar">
-  <div class="top"><h1>คลังคลิป</h1><div class="counts" id="counts"></div></div>
+  <div class="top"><a href="/" style="color:inherit;opacity:.7;text-decoration:none;font-size:14px;margin-right:4px" title="กลับหน้า AutoClip">← หน้าแรก</a><h1>คลังคลิป</h1><div class="counts" id="counts"></div></div>
   <div class="filters">
     <button class="chip" data-state="" aria-pressed="true">ทั้งหมด</button>
     <button class="chip" data-state="posted" aria-pressed="false">โพสต์แล้ว</button>
@@ -178,5 +178,6 @@ fetch('/api/cliplib').then(r => r.json()).then(list => {
   fetch('/api/stats').then(r => r.json()).then(results).catch(() => results(null));
 }).catch(e => { $('empty').hidden = false; $('empty').textContent = 'โหลดคลังคลิปไม่ได้ — เปิด AutoClip (start.bat) ก่อน'; });
 </script>
+<script src="/activity.js"></script>
 </body>
 </html>

@@ -28,6 +28,15 @@ def call(path, body=None, timeout=60):
         sys.exit(f"เซิร์ฟเวอร์ AutoClip ไม่ตอบ ({e}) — เปิด start.bat ก่อน")
 
 
+def say(msg):
+    """Print and show the line in the web pages' activity panel."""
+    print(time.strftime("%H:%M"), msg, flush=True)
+    try:
+        call("/api/activity/note", {"kind": "cli", "msg": msg}, timeout=5)
+    except SystemExit:
+        pass
+
+
 def wait(tid, every=20):
     while tid:
         s = call(f"/api/task/{tid}")
@@ -44,7 +53,11 @@ def db():
 
 def pid(link):
     m = re.search(r"i\.(\d+)\.(\d+)", link) or re.search(r"product/(\d+)/(\d+)", link)
-    return f"{m.group(1)}_{m.group(2)}" if m else None
+    if m:
+        return f"{m.group(1)}_{m.group(2)}"
+    r = db().execute("SELECT id FROM products WHERE src_url=? OR affiliate=? ORDER BY added_at DESC",
+                     (link.strip(), link.strip())).fetchone()   # short s.shopee.co.th links
+    return r["id"] if r else None
 
 
 def cmd_status(_):
@@ -70,10 +83,11 @@ def cmd_make(a):
             break
         wait(call("/api/catalog/harvest", {"ids": todo, "retry": True}).get("task"))
         if any(st().get(i) == "ใหม่" for i in ids):
-            print(time.strftime("%H:%M"), "ติด CAPTCHA? กดยืนยันใน Chrome ของ AutoClip แล้วรอ — ลองใหม่ทุก 6 นาที", flush=True)
+            say("Shopee ขอยืนยันว่าไม่ใช่บอต — กดยืนยันใน Chrome ของ AutoClip แล้วรอ (ลองใหม่ทุก 6 นาที)")
             time.sleep(360)
     s = st()
     ok = [i for i in ids if s.get(i) == "ดึงแล้ว"]
+    say(f"ดึงข้อมูลสินค้าได้ {len(ok)}/{len(ids)} ตัว" + ("" if ok else " — ไม่ได้ทำคลิป"))
     print("ดึงได้", ok, "ดึงไม่ได้", [i for i in ids if i not in ok])
     if not ok:
         return

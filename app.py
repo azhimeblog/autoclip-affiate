@@ -33,6 +33,29 @@ class _TaskQueue:
 
 tasks, q = {}, _TaskQueue()
 
+# Live activity feed for the web pages: every task's log line, with time and task kind (see /api/activity).
+import collections
+ACTIVITY = collections.deque(maxlen=400)
+KIND_TH = {"batch": "ทำคลิป", "harvest": "ดึงข้อมูลสินค้า", "comments": "คอมเมนต์ลิงก์ตะกร้า", "post": "ตั้งเวลาโพสต์",
+           "drama": "ละคร", "fbstats": "ดึงยอดวิว Facebook", "affstats": "ดึงยอด Shopee", "fblook": "เปิดดูหน้าเว็บ",
+           "fbswitch": "สลับเพจ", "shopee": "อ่านสินค้า Shopee", "video": "ทำวิดีโอ", "render": "ตัดต่อ",
+           "open": "เปิดเบราว์เซอร์", "cli": "AutoClip"}
+
+
+def _note(kind, msg, tid=None):
+    ACTIVITY.append({"t": time.time(), "kind": kind, "label": KIND_TH.get(kind, kind), "tid": tid, "msg": str(msg)})
+
+
+class _Feed(list):
+    """A task's log list that also writes each line to the shared activity feed."""
+    def __init__(self, t, old):
+        super().__init__(old or [])
+        self.t = t
+
+    def append(self, m):
+        super().append(m)
+        _note(self.t["kind"], m, self.t["id"])
+
 
 def job_dir(job):
     if not job or not all(c.isalnum() or c == "-" for c in job):
@@ -234,6 +257,10 @@ def worker():
     while True:
         t = q.get()
         t["status"] = "running"
+        if not isinstance(t.get("log"), _Feed):
+            t["log"] = _Feed(t, t.get("log"))
+        t["started"] = t.get("started") or time.time()
+        _note(t["kind"], "เริ่ม", t["id"])
         import faulthandler, sys
         # A stuck browser call hangs silently; dump every thread's stack to the log if a task runs too long.
         faulthandler.dump_traceback_later({"batch": 3600, "harvest": 3600, "post": 3600, "drama": 3600, "fblook": 600, "fbswitch": 300, "video": 600, "render": 600}.get(t["kind"], 240), repeat=True, file=sys.stderr)
@@ -245,9 +272,11 @@ def worker():
                 continue
             t["result"] = res
             t["status"] = "done"
+            _note(t["kind"], "เสร็จ ✓", t["id"])
         except Exception as e:
             traceback.print_exc()
             t["error"], t["status"] = str(e), "error"
+            _note(t["kind"], f"ผิดพลาด: {e}", t["id"])
         finally:
             faulthandler.cancel_dump_traceback_later()
 
@@ -447,6 +476,31 @@ def batch_list():
 @app.get("/clips")
 def clips_page():
     return send_from_directory(HERE, "clips.html")
+
+
+@app.get("/activity.js")
+def activity_js():
+    return send_from_directory(HERE, "activity.js")
+
+
+@app.get("/api/activity")
+def activity():
+    since = float(request.args.get("since") or 0)
+    run = next((t for t in tasks.values() if t["status"] == "running"), None)
+    queued = [KIND_TH.get(t["kind"], t["kind"]) for t in tasks.values() if t["status"] == "queued"]
+    cur = None
+    if run:
+        cur = {"kind": run["kind"], "label": KIND_TH.get(run["kind"], run["kind"]), "started": run.get("started"),
+               "last": (run["log"][-1] if run["log"] else "เริ่ม")}
+    return {"now": time.time(), "running": cur, "queued": queued,
+            "feed": [e for e in ACTIVITY if e["t"] > since][-120:]}
+
+
+@app.post("/api/activity/note")
+def activity_note():
+    a = request.get_json(silent=True) or request.form
+    _note(a.get("kind") or "cli", a.get("msg") or "")
+    return {"ok": True}
 
 
 @app.get("/api/stats")

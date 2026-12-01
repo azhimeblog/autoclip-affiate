@@ -71,6 +71,7 @@ aside .card{position:sticky;top:86px}
   <h1>Auto<b>Clip</b></h1>
   <button id="tabcart" onclick="setMode('cart')">🛒 คลิปขายของ</button>
   <button id="tabdrama" class="ghost" onclick="setMode('drama')">🎬 ละครสั้น</button>
+  <a href="/clips" style="display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;background:var(--acc);color:#fff;font-weight:600;text-decoration:none;white-space:nowrap" title="ดูคลิปทั้งหมด ยอดวิว และยอดขาย">📚 คลังคลิป</a>
   <span class="pill" id="jobpill">…</span>
   <span class="sp"></span>
   <span class="pill" id="credits">เครดิตเสียง …</span>
@@ -823,5 +824,6 @@ async function dramaPost(job, n){
 }
 try{ if (localStorage.getItem('ac:mode') === 'drama') setTimeout(() => setMode('drama'), 300); }catch(e){}
 </script>
+<script src="/activity.js"></script>
 </body>
 </html>

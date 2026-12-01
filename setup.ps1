@@ -1,7 +1,7 @@
 ﻿# AutoClip setup for a new machine: installs the Python packages and checks the other requirements.
 Set-Location $PSScriptRoot
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
-Write-Host "=== AutoClip setup ===`n"
+Write-Host "=== SORADADAUTO setup ===`n"
 $ok = $true
 
 if (Get-Command python -ErrorAction SilentlyContinue) {
@@ -45,7 +45,7 @@ if ($ok) {
     Write-Host "เสร็จแล้ว ขั้นต่อไป:"
     Write-Host " 1. ดับเบิลคลิก start.bat"
     Write-Host " 2. ในหน้าเว็บ กดปุ่มล็อกอิน meta.ai, Shopee และ Facebook ทีละเว็บ"
-    Write-Host " 3. ห้ามเปิด AutoClip พร้อมกันสองเครื่อง"
+    Write-Host " 3. ห้ามเปิด SORADADAUTO พร้อมกันสองเครื่อง"
 } else {
     Write-Host "ยังขาดบางอย่าง (รายการที่มี [X]) - แก้แล้วรัน setup.bat อีกครั้ง"
 }

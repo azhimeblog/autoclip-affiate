@@ -71,8 +71,8 @@ def _ensure_english(p):
         return
     if lang and not lang.startswith("en"):
         raise RuntimeError(
-            f"Facebook ของบัญชีนี้แสดงเป็นภาษา '{lang}' แต่ AutoClip กดปุ่ม Facebook ได้เฉพาะเมนูภาษาอังกฤษ — "
-            "เปลี่ยนภาษา Facebook เป็น English (US) ก่อน: หน้าแรก AutoClip → เมนูล็อกอิน → 'ตั้งภาษา Facebook เป็น English' "
+            f"Facebook ของบัญชีนี้แสดงเป็นภาษา '{lang}' แต่ SORADADAUTO กดปุ่ม Facebook ได้เฉพาะเมนูภาษาอังกฤษ — "
+            "เปลี่ยนภาษา Facebook เป็น English (US) ก่อน: หน้าแรก SORADADAUTO → เมนูล็อกอิน → 'ตั้งภาษา Facebook เป็น English' "
             "(หรือ Facebook → การตั้งค่า → ภาษาและภูมิภาค → ภาษาของ Facebook) แล้วสั่งโพสต์ใหม่")
 
 

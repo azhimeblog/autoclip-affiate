@@ -25,7 +25,7 @@ def call(path, body=None, timeout=60):
     try:
         return json.loads(urllib.request.urlopen(req, timeout=timeout).read())
     except urllib.error.URLError as e:
-        sys.exit(f"เซิร์ฟเวอร์ AutoClip ไม่ตอบ ({e}) — เปิด start.bat ก่อน")
+        sys.exit(f"เซิร์ฟเวอร์ SORADADAUTO ไม่ตอบ ({e}) — เปิด start.bat ก่อน")
 
 
 def say(msg):
@@ -83,7 +83,7 @@ def cmd_make(a):
             break
         wait(call("/api/catalog/harvest", {"ids": todo, "retry": True}).get("task"))
         if any(st().get(i) == "ใหม่" for i in ids):
-            say("Shopee ขอยืนยันว่าไม่ใช่บอต — กดยืนยันใน Chrome ของ AutoClip แล้วรอ (ลองใหม่ทุก 6 นาที)")
+            say("Shopee ขอยืนยันว่าไม่ใช่บอต — กดยืนยันใน Chrome ของ SORADADAUTO แล้วรอ (ลองใหม่ทุก 6 นาที)")
             time.sleep(360)
     s = st()
     ok = [i for i in ids if s.get(i) == "ดึงแล้ว"]

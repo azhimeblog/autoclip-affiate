@@ -44,7 +44,7 @@ while ($true) {
             Start-Server
             $fails = 0
             Start-Sleep 60
-            if (-not (Test-Server)) { Show-Alert "AutoClip หยุดทำงาน" "เปิดเซิร์ฟเวอร์ใหม่ไม่ขึ้น ลองดับเบิลคลิก start.bat" }
+            if (-not (Test-Server)) { Show-Alert "SORADADAUTO หยุดทำงาน" "เปิดเซิร์ฟเวอร์ใหม่ไม่ขึ้น ลองดับเบิลคลิก start.bat" }
         }
     }
     if (((Get-Date) - $lastBacklogCheck).TotalMinutes -ge 30) {
@@ -56,7 +56,7 @@ while ($true) {
             Write-Log "link comments behind: $n"
             if (((Get-Date) - $lastAlert).TotalHours -ge 3) {
                 $lastAlert = Get-Date
-                Show-Alert "AutoClip: คอมเมนต์ลิงก์ค้าง $n โพสต์" "คลิปขึ้นแล้วแต่ยังไม่มีลิงก์ Shopee ใต้คลิป เช็กว่า Chrome ของ AutoClip ยังล็อกอิน Facebook อยู่"
+                Show-Alert "SORADADAUTO: คอมเมนต์ลิงก์ค้าง $n โพสต์" "คลิปขึ้นแล้วแต่ยังไม่มีลิงก์ Shopee ใต้คลิป เช็กว่า Chrome ของ SORADADAUTO ยังล็อกอิน Facebook อยู่"
             }
         }
     }

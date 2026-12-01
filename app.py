@@ -39,7 +39,7 @@ ACTIVITY = collections.deque(maxlen=400)
 KIND_TH = {"batch": "ทำคลิป", "harvest": "ดึงข้อมูลสินค้า", "comments": "คอมเมนต์ลิงก์ตะกร้า", "post": "ตั้งเวลาโพสต์",
            "drama": "ละคร", "fbstats": "ดึงยอดวิว Facebook", "affstats": "ดึงยอด Shopee", "fblook": "เปิดดูหน้าเว็บ",
            "fbswitch": "สลับเพจ", "shopee": "อ่านสินค้า Shopee", "video": "ทำวิดีโอ", "render": "ตัดต่อ",
-           "open": "เปิดเบราว์เซอร์", "cookies": "สำรองล็อกอิน", "cli": "AutoClip"}
+           "open": "เปิดเบราว์เซอร์", "cookies": "สำรองล็อกอิน", "cli": "SORADADAUTO"}
 
 
 def _note(kind, msg, tid=None):
@@ -172,7 +172,7 @@ def run_task(t):
         log(f"สำรองคุกกี้ล็อกอิน {r.get('saved', 0)} รายการ" + (f" (ข้าม: {r['skipped']})" if r.get("skipped") else ""))
         age = meta.cookie_file_age()
         if age and age > 3 * 3600:
-            log("Chrome ไม่ได้บันทึกคุกกี้ลงดิสก์มา " + f"{age / 3600:.0f} ชม. — รีสตาร์ท Chrome ของ AutoClip (ล็อกอินจะถูกคืนจากสำรอง)")
+            log("Chrome ไม่ได้บันทึกคุกกี้ลงดิสก์มา " + f"{age / 3600:.0f} ชม. — รีสตาร์ท Chrome ของ SORADADAUTO (ล็อกอินจะถูกคืนจากสำรอง)")
         return r
     if kind == "fbstats":  # Business Suite published table per page → stats.save
         import importlib, stats; importlib.reload(fb); importlib.reload(stats)
@@ -905,5 +905,5 @@ def api_credits():
 
 
 if __name__ == "__main__":
-    print("AutoClip: http://127.0.0.1:5177", flush=True)
+    print("SORADADAUTO: http://127.0.0.1:5177", flush=True)
     app.run("127.0.0.1", 5177, threaded=True)

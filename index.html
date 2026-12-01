@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AutoClip</title>
+<title>SORADADAUTO</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -137,7 +137,7 @@ header>button,header>a{white-space:nowrap}
 </head>
 <body>
 <header>
-  <h1>Auto<b>Clip</b></h1>
+  <h1>SORADAD<b>AUTO</b></h1>
   <button id="tabcart" onclick="setMode('cart')">🛒 คลิปขายของ</button>
   <button id="tabdrama" class="ghost" onclick="setMode('drama')">🎬 ละครสั้น</button>
   <a href="/clips" style="display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;background:var(--acc);color:#fff;font-weight:600;text-decoration:none;white-space:nowrap" title="ดูคลิปทั้งหมด ยอดวิว และยอดขาย">📚 คลังคลิป</a>
@@ -146,7 +146,7 @@ header>button,header>a{white-space:nowrap}
   <details class="menu"><summary>🔑 ล็อกอิน / เบราว์เซอร์ ▾</summary><div class="pop">
   <button class="ghost" onclick="task('login',{site:'shopee'}, r=>say(r.message))" title="ล็อกอิน Shopee + Shopee Affiliate (ครั้งแรก หรือเมื่อหลุด)">ล็อกอิน Shopee</button>
   <button class="ghost" onclick="task('login',{site:'facebook'}, r=>say(r.message))" title="ล็อกอิน Facebook สำหรับโพสต์ Reels (ครั้งแรก หรือเมื่อหลุด)">ล็อกอิน Facebook</button>
-  <button class="ghost" onclick="task('login',{site:'fblang'}, r=>say('เปิดหน้าภาษา Facebook ใน Chrome ของ AutoClip แล้ว — เลือก English (US) ที่ “ภาษาของ Facebook”'))" title="AutoClip กดปุ่ม Facebook ได้เฉพาะเมนูภาษาอังกฤษ: ถ้า Facebook เป็นภาษาไทย การสลับเพจและโพสต์จะไม่ผ่าน">ตั้งภาษา Facebook เป็น English</button>
+  <button class="ghost" onclick="task('login',{site:'fblang'}, r=>say('เปิดหน้าภาษา Facebook ใน Chrome ของ SORADADAUTO แล้ว — เลือก English (US) ที่ “ภาษาของ Facebook”'))" title="SORADADAUTO กดปุ่ม Facebook ได้เฉพาะเมนูภาษาอังกฤษ: ถ้า Facebook เป็นภาษาไทย การสลับเพจและโพสต์จะไม่ผ่าน">ตั้งภาษา Facebook เป็น English</button>
   <button class="ghost" onclick="task('login',{}, r=>say(r.message))" title="เปิด Chrome เปล่าๆ ให้ล็อกอิน (ครั้งแรก หรือเมื่อหลุด)">ล็อกอิน meta.ai</button>
   <button onclick="task('open',{}, r=>say(r.logged_in?'meta.ai พร้อมใช้ (ล็อกอินแล้ว)':'ยังไม่ได้ล็อกอิน — กด ล็อกอิน meta.ai ก่อน'))">เปิด meta.ai</button>
   </div></details>

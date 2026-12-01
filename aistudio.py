@@ -55,7 +55,7 @@ def _tts(p, text, voice, out_wav, style, log):
     p.bring_to_front()
     p.goto(URL, wait_until="domcontentloaded")
     if "accounts.google.com" in p.url:
-        raise RuntimeError("AI Studio ยังไม่ได้ล็อกอิน Google — กดล็อกอิน Google ใน AutoClip ก่อน")
+        raise RuntimeError("AI Studio ยังไม่ได้ล็อกอิน Google — กดล็อกอิน Google ใน SORADADAUTO ก่อน")
     _wait(lambda: p.get_by_text("Create new dialog").first.is_visible(), 40, "หน้า Generate speech")
     p.get_by_text("Create new dialog").first.click()
     box = p.locator("textarea[aria-label='Speech block text'] >> visible=true")

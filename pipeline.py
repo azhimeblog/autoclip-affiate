@@ -752,7 +752,9 @@ def build_base(clips, job, log=print):
                   "setsar=1,fps=30,format=yuv420p")
         else:
             vf = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=30,format=yuv420p"
-        cmd = ["ffmpeg", "-y", "-v", "error", "-i", os.path.abspath(clip)]
+        # meta.ai downloads can start with a poster frame that has ▶ play icons on it: skip the first 0.1 s
+        skip = ["-ss", "0.1"] if os.path.basename(clip).startswith("meta_") else []
+        cmd = ["ffmpeg", "-y", "-v", "error", *skip, "-i", os.path.abspath(clip)]
         if has_audio(clip):
             cmd += ["-vf", vf, "-map", "0:v:0", "-map", "0:a:0"]
         else:

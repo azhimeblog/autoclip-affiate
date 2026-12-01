@@ -39,6 +39,8 @@ The deck-tile reel on พ่อแมวส้มโซระ made the first sal
 
 **Stock flow (home page, stock.py, 2026-12-01).** The user can also do this from the home page: 1) paste links → "เพิ่มเข้าสต็อก" (`POST /api/stock/add`, harvests in the background), 2) pick a style (STYLES in stock.py map preset → page) and N, or tick products → `POST /api/stock/make`, 3) "ตั้งเวลา" on a finished batch → `POST /api/stock/schedule` (same slot logic as `ac.py schedule`). Stock = catalog products with status "ดึงแล้ว"; oldest first. The live activity panel (bottom right, `/api/activity`) shows every step with clip name; the CLI's messages go there too.
 
+**Story angles (2026-12-02).** One product can make several different clips: `POST /api/stock/make {"style", "ids", "angles": 3}` (or a list such as `["story","top3"]`) gives each product one clip per angle in `meta.FAST_PLANS`: `problem` (เคยเป็นไหม… พอเลย!), `story` (a daily-life mini story), `top3` (3 เหตุผลที่…). Products already posted (status ทำคลิปแล้ว/โพสต์แล้ว) can be reused this way. `stock.schedule` keeps the same product on one page at least 2 days apart (`SAME_GAP`). Home page step 2 has the "สินค้าละ 3 แบบเล่า" checkbox.
+
 ## Hard rules
 - Confirm before posting unless the user asked to post/schedule. Never delete Facebook posts yourself (the permission system blocks it): open the menu with `tools/ac.py look`, then ask the user to press the final Delete.
 - Never accept terms (Affiliate, Facebook), solve CAPTCHAs, or create accounts/pages; the user does those.

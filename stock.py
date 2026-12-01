@@ -21,6 +21,7 @@ STYLES = [
 ]
 STYLE = {s["key"]: s for s in STYLES}
 TIMES = ["08:30", "12:00", "15:30", "19:00", "21:30"]  # 5 posts a day per page (2026-12-02; was 12:00, 19:00)
+SAME_GAP = dt.timedelta(days=2)  # minimum time between two posts of the same product on one page
 
 
 def _db():
@@ -68,7 +69,7 @@ def listing():
     return {"ready": by(catalog.S_OK), "fetching": by(catalog.S_NEW), "failed": by(catalog.S_FAIL)}
 
 
-def make(style, n=0, ids=None):
+def make(style, n=0, ids=None, angles=1):
     """Batch from stock: the given ids, else the n oldest ready products (first in, first out)."""
     s = STYLE.get(style)
     if not s:
@@ -80,7 +81,25 @@ def make(style, n=0, ids=None):
     if not ids:
         raise ValueError("ยังไม่มีสินค้าพร้อมในสต็อก — เติมสต็อกก่อน")
     settings = dict(PRESETS[style], page_id=s["page_id"], style=style)
-    return catalog.to_batch(ids, settings, f"{s['label']} · {dt.datetime.now():%d/%m %H:%M}")
+    b = catalog.to_batch(ids, settings, f"{s['label']} · {dt.datetime.now():%d/%m %H:%M}")
+    if angles and angles != 1:
+        b = with_angles(b, angles)
+    return b
+
+
+def with_angles(b, angles):
+    """Turn each product of batch b into one clip per story angle (meta.ANGLES; int = the first N, or a list of
+    names). Each copy gets its own script, shots and voice; schedule() keeps copies of a product 2+ days apart."""
+    import meta
+    names = meta.ANGLES[:int(angles)] if isinstance(angles, int) or str(angles).isdigit() else list(angles)
+    names = [a for a in names if a in meta.FAST_PLANS] or ["problem"]
+    items = []
+    for it in b["items"]:
+        for a in names:
+            items.append({**it, "st": {"angle": a, "hook": meta.ANGLE_HOOKS[a]}, "angle": a})
+    b["items"] = items
+    auto.save(b)
+    return b
 
 
 def batches(limit=8, days=7):
@@ -138,12 +157,29 @@ def free_slots(page_id, n, times=None, start=None):
 def schedule(bid, page_id, times=None, idxs=None):
     """Queue the batch's finished, not-yet-queued clips into the page's next free slots (TIMES, 5 a day).
     Returns the new post ids (the caller starts the posting task)."""
-    items = [x["idx"] for x in posts.batch_items(bid, page_id) if not x["post"] and (idxs is None or x["idx"] in idxs)]
-    if not items:
+    todo = [x for x in posts.batch_items(bid, page_id) if not x["post"] and (idxs is None or x["idx"] in idxs)]
+    if not todo:
         return []
-    slots = free_slots(page_id, len(items), times)
+    # The same product on the same page needs SAME_GAP between posts (several story angles of one product).
+    c = posts.db()
+    seen = {}
+    for cat, w in c.execute("SELECT catalog, when_at FROM posts WHERE COALESCE(page_id,1)=? AND status IN (?,?,?)"
+                            " AND COALESCE(catalog,'')<>'' AND COALESCE(when_at,'')<>''",
+                            (page_id, posts.P_SCHED, posts.P_WAIT, posts.P_DONE)):
+        seen.setdefault(cat, []).append(dt.datetime.strptime(w, "%Y-%m-%d %H:%M"))
+    c.close()
+    plan, left = [], list(todo)
+    for w in free_slots(page_id, len(todo) * 8, times):
+        if not left:
+            break
+        pick = next((x for x in left if all(abs(w - t) >= SAME_GAP for t in seen.get(x.get("catalog"), []))), None)
+        if pick is None:
+            continue  # every remaining clip is a product shown too recently: leave this slot for other batches
+        left.remove(pick)
+        seen.setdefault(pick.get("catalog"), []).append(w)
+        plan.append((pick["idx"], w))
     ids = []
-    for i, w in zip(items, slots):
+    for i, w in plan:
         new = posts.queue(bid, [{"idx": i}], w, 60, "00:00", "23:59", page_id=page_id)
         c = posts.db()
         for x in new:

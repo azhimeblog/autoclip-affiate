@@ -368,13 +368,7 @@ HOOKS = {
 FAST_PROMPT = """เขียนบทคลิปขายของสั้นแนวตั้ง (Reels / TikTok) ภาษาไทย แบบ "ตัดไว" สำหรับสินค้านี้
 สินค้า: {product}
 ข้อมูลสินค้าจากร้าน: {details}
-โครงเรื่อง (ยาวรวมประมาณ 15-20 วินาที 8-9 ฉาก ฉากละ 1-2 วินาที):
-1. ปัญหาที่คนดูเจอ เป็นคำถามสั้นๆ แบบ {hook}
-2. คำขัดจังหวะสั้นๆ 1-2 คำ เช่น พอเลย! / หยุดก่อน! / จบปัญหา!
-3. ชื่อสินค้าสั้นๆ (ประเภท + แบรนด์)
-4-7. จุดขายทีละ 1 ข้อต่อฉาก สั้นที่สุด เอาจากข้อมูลร้านเท่านั้น
-8. ความน่าเชื่อถือ ใช้คะแนนรีวิว/ยอดขายจากข้อมูลร้าน ถ้าไม่มีให้ข้าม
-9. ปิดด้วย กดตะกร้าล่างคลิป หรือในคอมเมนต์เลย! (ป้าย: ตะกร้าใต้คลิป) ห้ามพูดว่าตะกร้าเหลือง
+{plan}
 {humor}- ห้ามบอกราคา ส่วนลด โปรโมชัน ห้ามอ้างสิ่งที่ไม่มีในข้อมูลร้าน
 - คำพูด (ก่อน ||) เขียนตัวเลขและคำอังกฤษเป็นคำอ่านภาษาไทย ห้ามมีคำว่า POV
 - ป้ายบนจอ (หลัง ||) = คำสั้นที่สุดของฉากนั้น ไม่เกิน 14 ตัวอักษร ตัวเลขในป้ายต้องเป็นเลขอารบิก เช่น 40+ ครั้ง / ★ 4.9 / 6 สี
@@ -393,6 +387,36 @@ PROMPT_END
 CAPTION_END"""
 
 
+# Story plans for the fast-cut script. "problem" is the original one; the others let one product get several
+# different clips (stock.make(..., angles=3)) instead of three "เคยเป็นแบบนี้ไหม… พอเลย!" in a row.
+_CLOSE = "ปิดด้วย กดตะกร้าล่างคลิป หรือในคอมเมนต์เลย! (ป้าย: ตะกร้าใต้คลิป) ห้ามพูดว่าตะกร้าเหลือง"
+FAST_PLANS = {
+    "problem": """โครงเรื่อง (ยาวรวมประมาณ 15-20 วินาที 8-9 ฉาก ฉากละ 1-2 วินาที):
+1. ปัญหาที่คนดูเจอ เป็นคำถามสั้นๆ แบบ {hook}
+2. คำขัดจังหวะสั้นๆ 1-2 คำ เช่น พอเลย! / หยุดก่อน! / จบปัญหา!
+3. ชื่อสินค้าสั้นๆ (ประเภท + แบรนด์)
+4-7. จุดขายทีละ 1 ข้อต่อฉาก สั้นที่สุด เอาจากข้อมูลร้านเท่านั้น
+8. ความน่าเชื่อถือ ใช้คะแนนรีวิว/ยอดขายจากข้อมูลร้าน ถ้าไม่มีให้ข้าม
+9. """ + _CLOSE,
+    "story": """โครงเรื่อง แบบเล่าเป็นเรื่องสั้นในชีวิตประจำวัน (ยาวรวมประมาณ 15-20 วินาที 7-9 ฉาก ฉากละ 1-3 วินาที):
+1. เปิดด้วยฉากชีวิตจริงที่คนดูเจอบ่อย เล่าเหมือนกำลังเกิดขึ้นตอนนี้ (เช่น เช้าวันจันทร์ ตื่นสาย / แขกมาบ้านกะทันหัน) ห้ามขึ้นต้นด้วย "เคยเป็นไหม" และห้ามใช้คำว่า พอเลย
+2. จุดเปลี่ยน: หยิบสินค้ามาใช้แบบธรรมชาติ บอกชื่อสินค้าสั้นๆ (ประเภท + แบรนด์)
+3-6. เรื่องดำเนินต่อ แต่ละฉากโชว์จุดขาย 1 ข้อผ่านสิ่งที่เกิดขึ้นในเรื่อง เอาจากข้อมูลร้านเท่านั้น
+7. ตอนจบที่ดีขึ้นของเรื่อง + คะแนนรีวิว/ยอดขายจากข้อมูลร้าน ถ้ามี
+8. """ + _CLOSE,
+    "top3": """โครงเรื่อง แบบ "3 เหตุผล" (ยาวรวมประมาณ 15-20 วินาที 7-8 ฉาก ฉากละ 1-3 วินาที):
+1. พาดหัวแบบ 3 เหตุผลที่ (คนกลุ่มไหน) ควรมี (ประเภทสินค้า) เช่น 3 เหตุผลที่สายกาแฟต้องมีสิ่งนี้ ห้ามขึ้นต้นด้วย "เคยเป็นไหม" และห้ามใช้คำว่า พอเลย
+2. ชื่อสินค้าสั้นๆ (ประเภท + แบรนด์)
+3. เหตุผลที่หนึ่ง (ป้ายขึ้นต้นด้วย 1.) จุดขายที่เด่นที่สุดจากข้อมูลร้าน
+4. เหตุผลที่สอง (ป้ายขึ้นต้นด้วย 2.)
+5. เหตุผลที่สาม (ป้ายขึ้นต้นด้วย 3.) ข้อที่คนคาดไม่ถึง
+6. ความน่าเชื่อถือ ใช้คะแนนรีวิว/ยอดขายจากข้อมูลร้าน ถ้าไม่มีให้ข้าม
+7. """ + _CLOSE,
+}
+ANGLES = ["problem", "story", "top3"]  # angle k of a product → FAST_PLANS key; classic scripts use ANGLE_HOOKS
+ANGLE_HOOKS = {"problem": "question", "story": "pov", "top3": "shock"}
+
+
 # Product lock: a plain description of the product as the attached photo shows it, added to every shot prompt so
 # meta.ai keeps the same color, shape and logo instead of inventing a variant.
 LOOK_BLOCK = """LOOK_START
@@ -402,8 +426,9 @@ LOOK_END
 
 
 def write_script(product, details, seconds=30, tone="สนุก เป็นกันเอง", image=None, hook="question", humor=True,
-                 story="classic", face=False):
+                 story="classic", face=False, angle="problem"):
     """story="fast": short scenes, each line "spoken words || on-screen label" (fast-cut reel style).
+    angle: FAST_PLANS key (fast scripts); classic scripts get the angle through `hook`.
     face=True: the chosen model shows their face, so the shot prompts ask for a presenter on camera, not hands only."""
     p = page()
     new_chat(p)
@@ -420,8 +445,10 @@ def write_script(product, details, seconds=30, tone="สนุก เป็น�
                   .replace("Each shows the SAME person's hands, realistic, no text, no faces.",
                            "Each shows the SAME presenter on camera with face visible, using the product, realistic, no text.")
                   .replace("No text, no faces.", "No text."))
+    hk = HOOKS.get(hook, HOOKS["question"])
+    plan = FAST_PLANS.get(angle, FAST_PLANS["problem"]).replace("{hook}", hk)
     send(p, tpl.format(product=product, details=details or "-", seconds=seconds, lines=lines, tone=tone,
-                       hook=HOOKS.get(hook, HOOKS["question"]), humor=fun, look=LOOK_BLOCK if image else ""), image)
+                       hook=hk, humor=fun, plan=plan, look=LOOK_BLOCK if image else ""), image)
     # The prompt itself shows the markers once; the answer is complete when CAPTION_END appears twice.
     txt = _wait_stable(p, lambda t: t.count("CAPTION_END") >= 2, before=chats)
     out = {k: _block(txt, k.upper()) for k in ("hook", "script", "prompt", "caption", "look")}

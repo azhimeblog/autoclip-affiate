@@ -148,6 +148,9 @@ def save(b):
 
 def create(items, settings, name=""):
     bid = time.strftime("%Y%m%d-%H%M%S")
+    while os.path.exists(os.path.join(BATCHES, bid)):  # two batches made in the same second must not overwrite
+        time.sleep(1)
+        bid = time.strftime("%Y%m%d-%H%M%S")
     b = {"id": bid, "name": name or bid, "settings": settings, "items": items, "created": time.time()}
     save(b)
     return b
@@ -189,7 +192,8 @@ def write_manifest(b):
 
 # ---------- one product ----------
 def make_clip(b, i, log):
-    it, st = b["items"][i], b["settings"]
+    it = b["items"][i]
+    st = {**b["settings"], **(it.get("st") or {})}  # per-item overrides, e.g. the story angle (stock.make angles)
     stop = lambda: b["id"] in STOP
     job = f"{b['id']}-{i + 1:03d}"
     d = os.path.join(JOBS, job)
@@ -280,7 +284,7 @@ def make_clip(b, i, log):
             secs = min(secs, 20)  # three ~10 s meta.ai shots hold about 20 s of speech
         s = meta.write_script(info["title"], details, secs, st.get("tone") or "สนุก เป็นกันเอง",
                               img, st.get("hook") or "question", st.get("humor", True), st.get("story") or "classic",
-                              _model_face(st))
+                              _model_face(st), st.get("angle") or "problem")
 
         step("ตรวจสคริปต์กับข้อมูลร้าน")
         script, notes = rule_fix(s["script"])

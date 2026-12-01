@@ -673,7 +673,7 @@ def stock_make():
     import stock
     a = request.get_json(force=True)
     try:
-        b = stock.make(a.get("style"), int(a.get("n") or 0), a.get("ids") or None)
+        b = stock.make(a.get("style"), int(a.get("n") or 0), a.get("ids") or None, a.get("angles") or 1)
     except ValueError as e:
         return {"error": str(e)}, 400
     return {"id": b["id"], "count": len(b["items"]), "task": _queue("batch", {"id": b["id"]})}

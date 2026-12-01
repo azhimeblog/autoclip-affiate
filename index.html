@@ -143,6 +143,7 @@ header>button,header>a{white-space:nowrap}
   <a href="/clips" style="display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;background:var(--acc);color:#fff;font-weight:600;text-decoration:none;white-space:nowrap" title="ดูคลิปทั้งหมด ยอดวิว และยอดขาย">📚 คลังคลิป</a>
   <span class="sp"></span>
   <span class="pill" id="credits">เครดิตเสียง …</span>
+  <button class="ghost" id="lanbtn" onclick="lanOpen()" title="เปิดหน้านี้จากคอมเครื่องอื่นหรือมือถือในวง Wi-Fi เดียวกัน">📱 ใช้จากเครื่องอื่น</button>
   <details class="menu"><summary>🔑 ล็อกอิน / เบราว์เซอร์ ▾</summary><div class="pop">
   <button class="ghost" onclick="task('login',{site:'shopee'}, r=>say(r.message))" title="ล็อกอิน Shopee + Shopee Affiliate (ครั้งแรก หรือเมื่อหลุด)">ล็อกอิน Shopee</button>
   <button class="ghost" onclick="task('login',{site:'facebook'}, r=>say(r.message))" title="ล็อกอิน Facebook สำหรับโพสต์ Reels (ครั้งแรก หรือเมื่อหลุด)">ล็อกอิน Facebook</button>
@@ -437,6 +438,19 @@ header>button,header>a{white-space:nowrap}
 </aside>
 </main>
 </details>
+<div id="lanbox" onclick="if(event.target===this)this.style.display='none'" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9500;place-items:center">
+  <div style="background:var(--card,#fff);color:var(--ink,#222);border-radius:16px;padding:22px;width:min(460px,calc(100vw - 32px));box-shadow:0 10px 40px rgba(0,0,0,.25)">
+    <h2 style="margin:0 0 6px">📱 ใช้จากเครื่องอื่น</h2>
+    <p class="small" style="margin:0 0 12px">เครื่องนี้ทำงานทั้งหมด (meta.ai ตัดต่อ ซับ โพสต์) เครื่องอื่นหรือมือถือที่ต่อ Wi-Fi เดียวกันแค่เปิดหน้าเว็บมาสั่งงาน สเปคต่ำแค่ไหนก็ใช้ได้ · ทุกเครื่องต้องใส่รหัสผ่าน · ใช้ได้เฉพาะในวง Wi-Fi/LAN ไม่เปิดออกอินเทอร์เน็ต</p>
+    <div id="lanstate" class="small" style="margin-bottom:10px"></div>
+    <label>รหัสผ่าน (ตั้งใหม่ได้ อย่างน้อย 6 ตัว)</label>
+    <input type="password" id="lanpw" placeholder="ปล่อยว่าง = ใช้รหัสเดิม" style="margin-bottom:10px">
+    <div class="btns"><button class="acc" onclick="lanSet(true)">เปิดให้เครื่องอื่นใช้</button>
+      <button class="ghost" onclick="lanSet(false)">ปิด</button>
+      <button class="ghost" onclick="$('lanbox').style.display='none'">ปิดหน้าต่าง</button></div>
+    <div id="lanmsg" class="small" style="margin-top:10px;white-space:pre-wrap"></div>
+  </div>
+</div>
 <div id="dramamain" style="display:none;max-width:1180px;margin:0 auto;padding:24px 20px 80px">
   <div class="card" style="border-color:#b8325a">
     <h2><span class="n" style="background:#b8325a">🎬</span>ละครสั้น (ซีรีส์ ตอนละ ~2 นาทีครึ่ง)</h2>
@@ -1052,6 +1066,28 @@ async function ezSchedule(bid) {
     ezMsg(3, `จองแล้ว ${r.ids.length} คลิป: ${r.when.map(thDate).join(', ')} — ระบบกำลังตั้งเวลาใน Facebook ให้`, 'ok');
   } catch (e) { ezMsg(3, e.message, 'err'); }
   ezLoad();
+}
+async function lanOpen() {
+  $('lanbox').style.display = 'grid'; $('lanmsg').textContent = '';
+  try {
+    const r = await api('/api/lan');
+    $('lanstate').innerHTML = r.listening
+      ? `✅ เปิดอยู่ — ที่เครื่องอื่นพิมพ์ <b style="font-size:16px;user-select:all">${(r.urls[0] || '')}</b>`
+      : (r.enabled ? '⏳ ตั้งเปิดไว้แล้ว รอรีสตาร์ทเซิร์ฟเวอร์' : '⛔ ปิดอยู่ (ใช้ได้เฉพาะเครื่องนี้)');
+  } catch (e) { $('lanstate').textContent = 'ตั้งค่านี้ได้จากเครื่องหลักเท่านั้น'; }
+}
+async function lanSet(on) {
+  try {
+    const r = await post('/api/lan', {enabled: on, password: $('lanpw').value});
+    $('lanpw').value = '';
+    if (!confirm((on ? 'เปิด' : 'ปิด') + 'การใช้จากเครื่องอื่นแล้ว ต้องรีสตาร์ทเซิร์ฟเวอร์ (~10 วิ) ถึงจะมีผล — รีสตาร์ทเลยไหม?')) {
+      $('lanmsg').textContent = 'จะมีผลเมื่อเปิด start.bat ใหม่ครั้งหน้า'; return; }
+    await post('/api/lan/restart', {});
+    $('lanmsg').textContent = 'กำลังรีสตาร์ท…' + (on ? `
+ครั้งแรก Windows อาจถามเรื่อง Firewall ให้กด "อนุญาต" (Private networks)
+แล้วที่เครื่องอื่นเปิด ${r.urls[0] || ''}` : '');
+    setTimeout(lanOpen, 12000);
+  } catch (e) { $('lanmsg').textContent = e.message; }
 }
 async function ezClips() {
   let d; try { d = await api('/api/cliplib'); } catch (e) { return; }

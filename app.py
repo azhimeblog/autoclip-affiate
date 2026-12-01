@@ -14,6 +14,8 @@ JOBS = os.path.join(HERE, "jobs")
 os.makedirs(JOBS, exist_ok=True)
 
 app = Flask(__name__, static_folder=None)
+import lan  # noqa: E402  other devices on the same Wi-Fi (password login); off unless turned on in the menu
+lan.setup(app)
 class _TaskQueue:
     """One worker, one Chrome. Cart-clip work goes first: drama tasks wait while anything else is queued, and a
     drama episode runs one step at a time (re-queued after each), so a new batch never waits a whole episode."""
@@ -896,6 +898,23 @@ def api_voices():
         return jsonify({"error": str(e)}), 500
 
 
+@app.post("/api/lan/restart")
+def lan_restart():
+    """Restart the server so a LAN on/off change takes effect (start.bat in a new window, after this one exits)."""
+    if any(t["status"] in ("queued", "running") for t in tasks.values()):
+        return {"error": "ยังมีงานทำอยู่ — รอให้เสร็จก่อน แล้วค่อยรีสตาร์ท (หรือปิดเปิด start.bat เอง)"}, 409
+    import subprocess
+
+    def go():
+        time.sleep(0.5)
+        env = dict(os.environ, AC_NOBROWSER="1")
+        subprocess.Popen('cmd /c "timeout /t 3 /nobreak >nul & start "SORADADAUTO" /min start.bat"', cwd=HERE, env=env,
+                         creationflags=0x00000008)  # DETACHED_PROCESS: survives this process
+        os._exit(0)
+    threading.Thread(target=go, daemon=True).start()
+    return {"ok": True}
+
+
 @app.get("/api/credits")
 def api_credits():
     try:
@@ -906,4 +925,6 @@ def api_credits():
 
 if __name__ == "__main__":
     print("SORADADAUTO: http://127.0.0.1:5177", flush=True)
-    app.run("127.0.0.1", 5177, threaded=True)
+    if lan.enabled():
+        print("จากเครื่องอื่นในวง Wi-Fi: " + "  ".join(lan.addresses()), flush=True)
+    app.run(lan.host(), 5177, threaded=True)

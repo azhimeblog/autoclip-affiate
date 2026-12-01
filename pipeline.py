@@ -273,6 +273,103 @@ def _split_at_pauses(a, n, weights=None):
 _whisper = None
 
 
+# ---------- machine-adaptive speed: Whisper on the GPU when there is one, a smaller Whisper on low RAM,
+# a hardware video encoder on weak CPUs. Overrides: AC_WHISPER=<model>, AC_WHISPER_DEVICE=cpu|cuda,
+# AC_ENCODER=libx264|h264_nvenc|h264_qsv|h264_amf.
+_ENC = None
+HW_ARGS = {
+    "h264_nvenc": lambda q: ["-c:v", "h264_nvenc", "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq", str(q + 4),
+                             "-b:v", "0", "-pix_fmt", "yuv420p"],
+    "h264_qsv": lambda q: ["-c:v", "h264_qsv", "-preset", "medium", "-global_quality", str(q + 3), "-pix_fmt", "nv12"],
+    "h264_amf": lambda q: ["-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", str(q + 3),
+                           "-qp_p", str(q + 5), "-pix_fmt", "yuv420p"],
+}
+
+
+def _ram_gb():
+    try:
+        import ctypes
+
+        class M(ctypes.Structure):
+            _fields_ = [("l", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
+                        ("avail", ctypes.c_ulonglong), ("a", ctypes.c_ulonglong), ("b", ctypes.c_ulonglong),
+                        ("c", ctypes.c_ulonglong), ("d", ctypes.c_ulonglong), ("e", ctypes.c_ulonglong)]
+        m = M(); m.l = ctypes.sizeof(M)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        return m.total / 2 ** 30
+    except Exception:
+        return 16
+
+
+def _encoder():
+    """libx264 on a strong CPU (as fast as hardware and the best quality per size); on 8 or fewer threads the
+    first hardware encoder that really encodes a test clip."""
+    global _ENC
+    if _ENC:
+        return _ENC
+    want = os.environ.get("AC_ENCODER", "").strip()
+    cands = [want] if want else ([] if (os.cpu_count() or 4) > 8 else list(HW_ARGS))
+    _ENC = "libx264"
+    for e in cands:
+        if e == "libx264" or e not in HW_ARGS:
+            break
+        out = os.path.join(os.environ.get("TEMP", "."), f"ac_enc_test_{e}.mp4")
+        r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=30:d=1",
+                            *HW_ARGS[e](18), out], capture_output=True)
+        ok = r.returncode == 0 and os.path.exists(out) and os.path.getsize(out) > 1000
+        try:
+            os.remove(out)
+        except OSError:
+            pass
+        if ok:
+            _ENC = e
+            break
+    print(f"[speed] video encoder: {_ENC}", flush=True)
+    return _ENC
+
+
+def venc(q=18, final=False):
+    """ffmpeg video-codec arguments for quality q (x264 CRF scale)."""
+    e = _encoder()
+    if e in HW_ARGS:
+        return HW_ARGS[e](q)
+    return ["-c:v", "libx264", "-preset", "medium" if final else "veryfast", "-crf", str(q)]
+
+
+def _cuda_dlls():
+    """pip's nvidia-cublas/cudnn wheels keep their DLLs in site-packages/nvidia/*/bin: put them on the path."""
+    import glob, site
+    for sp in site.getsitepackages() + [site.getusersitepackages()]:
+        for d in glob.glob(os.path.join(sp, "nvidia", "*", "bin")):
+            try:
+                os.add_dll_directory(d)
+            except OSError:
+                pass
+            os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
+
+
+def load_whisper():
+    """large-v3 when RAM allows (best Thai), else medium/small; on an NVIDIA GPU float16 (about 6x faster here),
+    falling back to the CPU if the GPU libraries are missing."""
+    from faster_whisper import WhisperModel
+    ram = _ram_gb()
+    size = os.environ.get("AC_WHISPER") or ("large-v3" if ram >= 12 else "medium" if ram >= 7 else "small")
+    dev = os.environ.get("AC_WHISPER_DEVICE", "")
+    if dev != "cpu":
+        try:
+            import ctranslate2
+            if ctranslate2.get_cuda_device_count() > 0:
+                _cuda_dlls()
+                m = WhisperModel(size, device="cuda", compute_type="float16")
+                m.transcribe(np.zeros(16000, np.float32), language="th")  # loads cuBLAS/cuDNN now, not mid-clip
+                print(f"[speed] Whisper {size} on GPU", flush=True)
+                return m
+        except Exception as e:
+            print(f"[speed] GPU Whisper unavailable ({str(e)[:120]}), using CPU", flush=True)
+    print(f"[speed] Whisper {size} on CPU", flush=True)
+    return WhisperModel(size, device="cpu", compute_type="int8")
+
+
 def _align_whisper(a, lines):
     """Line timings for one continuous narration: Whisper word times, matched to the script by Thai letters
     (digits/English are spelled differently in the script, so they only fall between anchors), then each
@@ -281,7 +378,7 @@ def _align_whisper(a, lines):
     import difflib, re as _re
     from faster_whisper import WhisperModel
     if _whisper is None:
-        _whisper = WhisperModel("large-v3", device="cpu", compute_type="int8")
+        _whisper = load_whisper()
     a16 = np.interp(np.arange(0, len(a), SR / 16000), np.arange(len(a)), a).astype(np.float32)  # 44.1k -> 16k
     # condition_on_previous_text=False: otherwise Whisper sometimes skips whole stretches of clean speech.
     segs, _ = _whisper.transcribe(a16, language="th", word_timestamps=True, condition_on_previous_text=False)
@@ -760,7 +857,7 @@ def build_base(clips, job, log=print):
         else:
             cmd += ["-f", "lavfi", "-i", f"anullsrc=r={SR}:cl=stereo", "-vf", vf,
                     "-map", "0:v:0", "-map", "1:a:0", "-shortest"]
-        cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-c:a", "aac", "-ar", str(SR), "-ac", "2", seg]
+        cmd += [*venc(18), "-c:a", "aac", "-ar", str(SR), "-ac", "2", seg]
         _run(cmd, job)
         segs.append(seg)
     with open(os.path.join(job, "segs.txt"), "w", encoding="utf-8") as f:
@@ -861,7 +958,7 @@ def compose(job, out="final.mp4", hook="", hl_style="keyword", anim=True, cta=Tr
     mix.append("".join(labels) + f"amix=inputs={len(labels)}:duration=longest:normalize=0,"
                f"afade=t=out:st={total - 0.45:.2f}:d=0.45[a]")
     _run(["ffmpeg", "-y", "-v", "error", *ins, "-filter_complex", ";".join(fc + mix), "-map", "[v]", "-map", "[a]",
-          "-t", f"{total:.2f}", "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-b:a", "192k",
+          "-t", f"{total:.2f}", *venc(20, final=True), "-c:a", "aac", "-b:a", "192k",
           "-movflags", "+faststart", out], job)
     return os.path.join(job, out)
 
@@ -878,8 +975,7 @@ def _card_scene(job, out, d):
           "-filter_complex", "[1:v]scale=860:860:force_original_aspect_ratio=decrease,pad=iw+36:ih+36:18:18:white[p];"
           f"[0:v][p]overlay=(W-w)/2:(H-h)/2+140,zoompan=z='min(1+on*0.0025,1.12)':x='iw/2-(iw/zoom/2)':"
           f"y='ih/2-(ih/zoom/2)':d=1:s=1080x1920:fps=30,setsar=1,format=yuv420p[v]",
-          "-map", "[v]", "-map", "2:a", "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast",
-          "-crf", "18", "-c:a", "aac", "-ar", str(SR), "-ac", "2", out], job)
+          "-map", "[v]", "-map", "2:a", "-frames:v", str(frames), *venc(18), "-c:a", "aac", "-ar", str(SR), "-ac", "2", out], job)
 
 
 TRANSITIONS = ["zoomin", "hblur", "fadewhite", "slideleft", "zoomin", "smoothleft", "hblur", "circleopen"]
@@ -933,7 +1029,7 @@ def _anime_cut(job, src, off, L, out, impact, first):
     _run(["ffmpeg", "-y", "-v", "error", "-ss", f"{off:.2f}", "-stream_loop", "-1", "-i", src,
           "-loop", "1", "-framerate", "30", "-t", f"{L:.2f}", "-i", lines,
           "-filter_complex", v, "-map", "[v]", "-map", "0:a", "-t", f"{L:.2f}", "-r", "30",
-          "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-c:a", "aac", "-ar", str(SR), "-ac", "2", out], job)
+          *venc(18), "-c:a", "aac", "-ar", str(SR), "-ac", "2", out], job)
 
 
 def build_cuts(job, cues, labels, nsegs, log=print, motion=True):
@@ -976,7 +1072,7 @@ def build_cuts(job, cues, labels, nsegs, log=print, motion=True):
                     vf.append(SHAKE)
             _run(["ffmpeg", "-y", "-v", "error", "-ss", f"{off:.2f}", "-stream_loop", "-1", "-i", f"seg{k}.mp4",
                   "-t", f"{L:.2f}", *(["-vf", ",".join(vf)] if vf else []), "-r", "30",
-                  "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-c:a", "aac",
+                  *venc(18), "-c:a", "aac",
                   "-ar", str(SR), "-ac", "2", out], job)
         parts.append(out)
         durs.append(d)
@@ -995,7 +1091,7 @@ def build_cuts(job, cues, labels, nsegs, log=print, motion=True):
         fc.append(f"{a}[{k}:a]acrossfade=d={XF}[a{k}]")
         v, a = f"[v{k}]", f"[a{k}]"
     _run(["ffmpeg", "-y", "-v", "error", *ins, "-filter_complex", ";".join(fc), "-map", v, "-map", a,
-          "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-c:a", "aac", "-ar", str(SR), "-ac", "2",
+          *venc(18), "-c:a", "aac", "-ar", str(SR), "-ac", "2",
           "base.mp4"], job)
 
 
@@ -1059,7 +1155,7 @@ def _whisper_model():
     global _whisper
     from faster_whisper import WhisperModel
     if _whisper is None:
-        _whisper = WhisperModel("large-v3", device="cpu", compute_type="int8")
+        _whisper = load_whisper()
     return _whisper
 
 
@@ -1093,8 +1189,7 @@ def render_meta(job, clips, groups, hook="", hl_style="keyword", anim=True, cta=
             cues.append({"start": t + s0, "end": t + e0, "text": line.split("||")[0].strip()})
             labels.append((line.split("||")[1] if "||" in line else line).strip())
         out = f"tseg{i}.mp4"
-        _run(["ffmpeg", "-y", "-v", "error", "-i", f"seg{i}.mp4", "-t", f"{end:.2f}", "-c:v", "libx264",
-              "-preset", "veryfast", "-crf", "18", "-c:a", "aac", "-ar", str(SR), "-ac", "2", out], job)
+        _run(["ffmpeg", "-y", "-v", "error", "-i", f"seg{i}.mp4", "-t", f"{end:.2f}", *venc(18), "-c:a", "aac", "-ar", str(SR), "-ac", "2", out], job)
         tsegs.append(out)
         parts.append(a)
         t += end

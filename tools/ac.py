@@ -5,7 +5,7 @@
 #   python -X utf8 tools/ac.py make PRESET LINK [LINK ...]    import + harvest (waits out a CAPTCHA) + make clips
 #   python -X utf8 tools/ac.py check BATCH                    transcript, labels and a frame strip per clip
 #   python -X utf8 tools/ac.py relabel BATCH IDX "old=new" ["old=new" ...]   rewrite labels and re-render one clip
-#   python -X utf8 tools/ac.py schedule PAGE_ID BATCH[:IDX] [...] [--start "YYYY-MM-DD"] [--times 12:00,19:00]
+#   python -X utf8 tools/ac.py schedule PAGE_ID BATCH[:IDX] [...] [--start "YYYY-MM-DD"] [--times 08:30,12:00,...]
 #   python -X utf8 tools/ac.py look URL [CLICK ...]            screenshot the Facebook tab (jobs/fbtest/fb.png)
 #
 # PRESET = a key of tools/presets.json (hands_male, hands, presenter_me, bow, bow_modest).
@@ -155,7 +155,8 @@ def cmd_schedule(a):
     import posts, library
     page = int(a[0])
     rest = a[1:]
-    opts = {"--start": None, "--times": "12:00,19:00"}
+    import stock
+    opts = {"--start": None, "--times": ",".join(stock.TIMES)}
     items = []
     k = 0
     while k < len(rest):
@@ -170,18 +171,8 @@ def cmd_schedule(a):
             items += [(bid, x["idx"]) for x in posts.batch_items(bid, page)]
         k += 1
     times = opts["--times"].split(",")
-    c = db()
-    last = c.execute("SELECT MAX(when_at) FROM posts WHERE page_id=? AND status IN ('ตั้งเวลาแล้ว','รอโพสต์')",
-                     (page,)).fetchone()[0]
-    day = dt.datetime.strptime(opts["--start"], "%Y-%m-%d") if opts["--start"] else \
-        (dt.datetime.strptime(last[:10], "%Y-%m-%d") if last else dt.datetime.now())
-    slots = []
-    while len(slots) < len(items):
-        for tm in times:
-            w = dt.datetime.strptime(f"{day:%Y-%m-%d} {tm}", "%Y-%m-%d %H:%M")
-            if w > dt.datetime.now() + dt.timedelta(minutes=40) and (not last or w.strftime("%Y-%m-%d %H:%M") > last):
-                slots.append(w)
-        day += dt.timedelta(days=1)
+    start = dt.datetime.strptime(opts["--start"], "%Y-%m-%d") if opts["--start"] else None
+    slots = stock.free_slots(page, len(items), times, start)  # empty slots first, then after the last booking
     ids = []
     for (bid, i), w in zip(items, slots):
         new = posts.queue(bid, [{"idx": i}], w, 60, "00:00", "23:59", page_id=page)

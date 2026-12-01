@@ -20,7 +20,7 @@ STYLES = [
     {"key": "hands", "label": "มือล้วน · เสียงทั่วไป", "page_id": 1, "desc": "เห็นแค่มือ เสียงพากย์มาตรฐาน"},
 ]
 STYLE = {s["key"]: s for s in STYLES}
-TIMES = ["12:00", "19:00"]
+TIMES = ["08:30", "12:00", "15:30", "19:00", "21:30"]  # 5 posts a day per page (2026-12-02; was 12:00, 19:00)
 
 
 def _db():
@@ -115,22 +115,33 @@ def last_slot(page_id):
     return r
 
 
+def free_slots(page_id, n, times=None, start=None):
+    """The page's next n empty slots from `start` (default now + 40 min): every daily time in `times` not already
+    taken by a waiting, scheduled or posted reel. Gaps before the last booked post are filled first."""
+    times = sorted(times or TIMES)
+    c = posts.db()
+    taken = {r[0] for r in c.execute("SELECT when_at FROM posts WHERE COALESCE(page_id,1)=? AND status IN (?,?,?)",
+                                     (page_id, posts.P_SCHED, posts.P_WAIT, posts.P_DONE)) if r[0]}
+    c.close()
+    soon = dt.datetime.now() + dt.timedelta(minutes=40)
+    day = max(start or soon, soon).replace(hour=0, minute=0, second=0, microsecond=0)
+    slots = []
+    while len(slots) < n:
+        for tm in times:
+            w = dt.datetime.strptime(f"{day:%Y-%m-%d} {tm}", "%Y-%m-%d %H:%M")
+            if w > soon and (not start or w >= start) and w.strftime("%Y-%m-%d %H:%M") not in taken and len(slots) < n:
+                slots.append(w)
+        day += dt.timedelta(days=1)
+    return slots
+
+
 def schedule(bid, page_id, times=None, idxs=None):
-    """Queue the batch's finished, not-yet-queued clips into the next free slots (default 12:00 and 19:00 daily)
-    after the page's last scheduled post. Returns the new post ids (the caller starts the posting task)."""
-    times = times or TIMES
+    """Queue the batch's finished, not-yet-queued clips into the page's next free slots (TIMES, 5 a day).
+    Returns the new post ids (the caller starts the posting task)."""
     items = [x["idx"] for x in posts.batch_items(bid, page_id) if not x["post"] and (idxs is None or x["idx"] in idxs)]
     if not items:
         return []
-    last = last_slot(page_id)
-    day = dt.datetime.strptime(last[:10], "%Y-%m-%d") if last else dt.datetime.now()
-    slots = []
-    while len(slots) < len(items):
-        for tm in times:
-            w = dt.datetime.strptime(f"{day:%Y-%m-%d} {tm}", "%Y-%m-%d %H:%M")
-            if w > dt.datetime.now() + dt.timedelta(minutes=40) and (not last or w.strftime("%Y-%m-%d %H:%M") > last):
-                slots.append(w)
-        day += dt.timedelta(days=1)
+    slots = free_slots(page_id, len(items), times)
     ids = []
     for i, w in zip(items, slots):
         new = posts.queue(bid, [{"idx": i}], w, 60, "00:00", "23:59", page_id=page_id)

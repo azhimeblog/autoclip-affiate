@@ -331,9 +331,12 @@ def _encoder():
 def venc(q=18, final=False):
     """ffmpeg video-codec arguments for quality q (x264 CRF scale)."""
     e = _encoder()
+    # The finished reel is uploaded through Playwright, which refuses files over 50 MB: cap the bitrate so even a
+    # 55 s clip stays under it (7 Mbit/s is still above what Facebook keeps for Reels).
+    cap = ["-maxrate", "7M", "-bufsize", "14M"] if final else []
     if e in HW_ARGS:
-        return HW_ARGS[e](q)
-    return ["-c:v", "libx264", "-preset", "medium" if final else "veryfast", "-crf", str(q)]
+        return HW_ARGS[e](q) + cap
+    return ["-c:v", "libx264", "-preset", "medium" if final else "veryfast", "-crf", str(q)] + cap
 
 
 def _cuda_dlls():

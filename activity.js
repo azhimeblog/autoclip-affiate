@@ -5,7 +5,8 @@
   #acAct{position:fixed;right:12px;bottom:12px;z-index:9999;width:min(380px,calc(100vw - 24px));
     background:#14161c;color:#e8e8ea;border:1px solid #2c303a;border-radius:12px;font:13px/1.45 system-ui,sans-serif;
     box-shadow:0 8px 28px rgba(0,0,0,.45)}
-  #acAct header{display:flex;align-items:center;gap:8px;padding:9px 12px;cursor:pointer;user-select:none}
+  #acAct header{display:flex;align-items:center;gap:8px;padding:9px 12px;cursor:pointer;user-select:none;
+    position:static;background:transparent;border:0;flex-wrap:nowrap;color:inherit}
   #acAct .dot{width:9px;height:9px;border-radius:50%;background:#5b616e;flex:none}
   #acAct .dot.on{background:#3ecf6a;animation:acp 1.2s infinite}
   #acAct .dot.err{background:#ef5350}

@@ -1,0 +1,143 @@
+# Product stock: paste many Shopee links once, the product data is fetched in the background (catalog harvest),
+# and clips are made later from whatever is ready, without opening Shopee again. Also the simple home-page flow:
+# 1) add to stock  2) make N clips in a style  3) schedule a finished batch after the page's last queued slot.
+import datetime as dt, json, os, re, sqlite3
+
+import auto, catalog, posts
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PRESETS = json.load(open(os.path.join(HERE, "tools", "presets.json"), encoding="utf-8"))
+
+# Clip styles shown on the home page: preset (tools/presets.json) + the page it normally goes to.
+STYLES = [
+    {"key": "hands_male", "label": "มือล้วน · เสียงผู้ชาย", "page_id": 1,
+     "desc": "เห็นแค่มือ ผู้ชายพากย์ — เพจพ่อแมวส้มโซระ"},
+    {"key": "presenter_me", "label": "หน้าคุณเอง (พรีเซนเตอร์)", "page_id": 6,
+     "desc": "คนในคลิปคือคุณ พูดเอง — เพจพ่อริวิวหาค่านม"},
+    {"key": "bow", "label": "น้องโบว์", "page_id": 7, "desc": "นางแบบ AI ถือสินค้าผู้หญิง — เพจโบว์ป้ายยา"},
+    {"key": "bow_modest", "label": "น้องโบว์ · ชุดชั้นใน (ทาบบนเสื้อ)", "page_id": 7,
+     "desc": "ชุดชั้นใน/กางเกงใน ถือทาบบนเสื้อยืด — เพจโบว์ป้ายยา"},
+    {"key": "hands", "label": "มือล้วน · เสียงทั่วไป", "page_id": 1, "desc": "เห็นแค่มือ เสียงพากย์มาตรฐาน"},
+]
+STYLE = {s["key"]: s for s in STYLES}
+TIMES = ["12:00", "19:00"]
+
+
+def _db():
+    c = sqlite3.connect(catalog.DB)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def _pid(link):
+    m = re.search(r"i\.(\d+)\.(\d+)", link) or re.search(r"product/(\d+)/(\d+)", link)
+    if m:
+        return f"{m.group(1)}_{m.group(2)}"
+    r = _db().execute("SELECT id FROM products WHERE src_url=? OR affiliate=? ORDER BY added_at DESC",
+                      (link.strip(), link.strip())).fetchone()
+    return r["id"] if r else None
+
+
+def add(links_text):
+    """Import links into the catalog; returns the ids that still need fetching."""
+    links = [x.strip() for x in re.split(r"[\s,]+", links_text or "") if "shopee" in x]
+    if not links:
+        raise ValueError("ไม่พบลิงก์ Shopee")
+    r = catalog.import_links("\n".join(links), None)
+    ids = [i for i in dict.fromkeys(_pid(x) for x in links) if i]
+    c = _db()
+    todo = [row["id"] for row in c.execute(
+        f"SELECT id, status FROM products WHERE id IN ({','.join('?' * len(ids))})", ids)
+        if row["status"] in (catalog.S_NEW, catalog.S_FAIL)] if ids else []
+    return {"links": len(links), "added": r.get("added", 0), "known": len(ids) - len(todo), "fetch": todo}
+
+
+def _row(r):
+    img = os.path.join(catalog.folder(r["id"]), "product.jpg")
+    return {"id": r["id"], "title": r["title"] or r["src_url"] or r["id"], "rating": r["rating"],
+            "sold": r["sold_text"] or "", "commission": r["commission"] or "", "error": r["error"] or "",
+            "added": r["added_at"], "img": f"/catalogfiles/{r['id']}/product.jpg" if os.path.exists(img) else ""}
+
+
+def listing():
+    c = _db()
+    rows = [dict(r) for r in c.execute(
+        "SELECT id, title, src_url, rating, sold_text, commission, error, added_at, status FROM products "
+        "WHERE status IN (?,?,?) ORDER BY added_at DESC", (catalog.S_OK, catalog.S_NEW, catalog.S_FAIL))]
+    by = lambda s: [_row(r) for r in rows if r["status"] == s]
+    return {"ready": by(catalog.S_OK), "fetching": by(catalog.S_NEW), "failed": by(catalog.S_FAIL)}
+
+
+def make(style, n=0, ids=None):
+    """Batch from stock: the given ids, else the n oldest ready products (first in, first out)."""
+    s = STYLE.get(style)
+    if not s:
+        raise ValueError("ไม่รู้จักแบบคลิปนี้")
+    if not ids:
+        c = _db()
+        ids = [r["id"] for r in c.execute("SELECT id FROM products WHERE status=? ORDER BY added_at ASC LIMIT ?",
+                                          (catalog.S_OK, max(1, int(n or 1))))]
+    if not ids:
+        raise ValueError("ยังไม่มีสินค้าพร้อมในสต็อก — เติมสต็อกก่อน")
+    settings = dict(PRESETS[style], page_id=s["page_id"], style=style)
+    return catalog.to_batch(ids, settings, f"{s['label']} · {dt.datetime.now():%d/%m %H:%M}")
+
+
+def batches(limit=8, days=7):
+    """Recent batches with how many finished clips still need a posting slot on their page."""
+    out = []
+    cut = (dt.datetime.now() - dt.timedelta(days=days)).strftime("%Y%m%d")
+    for b in [x for x in auto.list_batches() if x["id"][:8] >= cut][:limit]:
+        try:
+            full = auto.load(b["id"])
+        except Exception:
+            continue
+        st = full.get("settings") or {}
+        style = st.get("style") or (b["name"].split(" · ")[0] if b["name"].split(" · ")[0] in STYLE else None)
+        page = st.get("page_id") or STYLE.get(style or "", {}).get("page_id")
+        items = posts.batch_items(b["id"], page or 1)
+        c = posts.db()
+        booked = {r[0] for r in c.execute("SELECT idx FROM posts WHERE batch=?", (b["id"],))}  # on any page
+        c.close()
+        b.update(page_id=page, style=style, style_label=STYLE.get(style or "", {}).get("label", ""),
+                 unscheduled=sum(1 for x in items if x["idx"] not in booked),
+                 failed=sum(1 for it in full["items"] if it.get("status") == "ไม่สำเร็จ"),
+                 working=sum(1 for it in full["items"] if it.get("status") not in ("เสร็จ", "ไม่สำเร็จ", "หยุด")))
+        out.append(b)
+    return out
+
+
+def last_slot(page_id):
+    c = posts.db()
+    r = c.execute("SELECT MAX(when_at) FROM posts WHERE COALESCE(page_id,1)=? AND status IN (?,?)",
+                  (page_id, posts.P_SCHED, "รอโพสต์")).fetchone()[0]
+    c.close()
+    return r
+
+
+def schedule(bid, page_id, times=None, idxs=None):
+    """Queue the batch's finished, not-yet-queued clips into the next free slots (default 12:00 and 19:00 daily)
+    after the page's last scheduled post. Returns the new post ids (the caller starts the posting task)."""
+    times = times or TIMES
+    items = [x["idx"] for x in posts.batch_items(bid, page_id) if not x["post"] and (idxs is None or x["idx"] in idxs)]
+    if not items:
+        return []
+    last = last_slot(page_id)
+    day = dt.datetime.strptime(last[:10], "%Y-%m-%d") if last else dt.datetime.now()
+    slots = []
+    while len(slots) < len(items):
+        for tm in times:
+            w = dt.datetime.strptime(f"{day:%Y-%m-%d} {tm}", "%Y-%m-%d %H:%M")
+            if w > dt.datetime.now() + dt.timedelta(minutes=40) and (not last or w.strftime("%Y-%m-%d %H:%M") > last):
+                slots.append(w)
+        day += dt.timedelta(days=1)
+    ids = []
+    for i, w in zip(items, slots):
+        new = posts.queue(bid, [{"idx": i}], w, 60, "00:00", "23:59", page_id=page_id)
+        c = posts.db()
+        for x in new:
+            c.execute("UPDATE posts SET when_at=? WHERE id=?", (w.strftime("%Y-%m-%d %H:%M"), x))
+        c.commit()
+        c.close()
+        ids += new
+    return ids

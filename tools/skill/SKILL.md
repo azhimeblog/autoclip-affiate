@@ -37,6 +37,8 @@ The deck-tile reel on พ่อแมวส้มโซระ made the first sal
 5. **Schedule:** `python -X utf8 tools/ac.py schedule <page_id> <batch> [<batch>:<idx> ...]` → continues after the page's last queued slot at 12:00 and 19:00 (two a day), then books them on Facebook (cart + AI label + cover). Link comments post automatically when each reel goes live (comment ticker, every 10 min while the server runs).
 6. Report in Thai: what was made, what you fixed, the schedule table, anything the user must do.
 
+**Stock flow (home page, stock.py, 2026-12-01).** The user can also do this from the home page: 1) paste links → "เพิ่มเข้าสต็อก" (`POST /api/stock/add`, harvests in the background), 2) pick a style (STYLES in stock.py map preset → page) and N, or tick products → `POST /api/stock/make`, 3) "ตั้งเวลา" on a finished batch → `POST /api/stock/schedule` (same slot logic as `ac.py schedule`). Stock = catalog products with status "ดึงแล้ว"; oldest first. The live activity panel (bottom right, `/api/activity`) shows every step with clip name; the CLI's messages go there too.
+
 ## Hard rules
 - Confirm before posting unless the user asked to post/schedule. Never delete Facebook posts yourself (the permission system blocks it): open the menu with `tools/ac.py look`, then ask the user to press the final Delete.
 - Never accept terms (Affiliate, Facebook), solve CAPTCHAs, or create accounts/pages; the user does those.

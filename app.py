@@ -375,6 +375,8 @@ def list_jobs():
     out = []
     for j in sorted(os.listdir(JOBS), reverse=True)[:30]:
         d = os.path.join(JOBS, j)
+        if not os.path.isdir(d):
+            continue
         finals = sorted(f for f in os.listdir(d) if f.startswith("clip_") and f.endswith(".mp4"))
         out.append({"job": j, "finals": finals})
     return jsonify(out)
@@ -621,6 +623,73 @@ def catalog_make():
         return {"error": str(e)}, 400
     tid = _queue("batch", {"id": b["id"]})
     return {"id": b["id"], "count": len(b["items"]), "task": tid}
+
+
+# ---------- stock: the simple home-page flow (stock.py) ----------
+@app.get("/api/stock")
+def stock_get():
+    import stock
+    out = stock.listing()
+    pages = library.pages()
+    out.update(styles=stock.STYLES, batches=stock.batches(), pages=pages,
+               last_slot={p["id"]: stock.last_slot(p["id"]) for p in pages if isinstance(p, dict) and "id" in p},
+               fetching_now=_harvest_busy())
+    return jsonify(out)
+
+
+@app.post("/api/stock/add")
+def stock_add():
+    import stock
+    try:
+        r = stock.add((request.get_json(silent=True) or {}).get("links", ""))
+    except ValueError as e:
+        return {"error": str(e)}, 400
+    if r["fetch"]:
+        r["task"] = _queue("harvest", {"ids": r["fetch"], "retry": True, "affiliate": True})
+    return r
+
+
+@app.post("/api/stock/retry")
+def stock_retry():
+    import stock
+    ids = [x["id"] for x in stock.listing()["failed"] + stock.listing()["fetching"]]
+    if not ids:
+        return {"ok": True, "count": 0}
+    return {"ok": True, "count": len(ids), "task": _queue("harvest", {"ids": ids, "retry": True, "affiliate": True})}
+
+
+@app.post("/api/stock/remove")
+def stock_remove():
+    ids = [i for i in (request.get_json(force=True).get("ids") or []) if isinstance(i, str)]
+    if ids:
+        catalog.set_field(ids, status=catalog.S_SKIP, picked=0)
+    return {"ok": True}
+
+
+@app.post("/api/stock/make")
+def stock_make():
+    import stock
+    a = request.get_json(force=True)
+    try:
+        b = stock.make(a.get("style"), int(a.get("n") or 0), a.get("ids") or None)
+    except ValueError as e:
+        return {"error": str(e)}, 400
+    return {"id": b["id"], "count": len(b["items"]), "task": _queue("batch", {"id": b["id"]})}
+
+
+@app.post("/api/stock/schedule")
+def stock_schedule():
+    import stock
+    a = request.get_json(force=True)
+    page = int(a.get("page_id") or 1)
+    ids = stock.schedule(a["batch"], page)
+    if not ids:
+        return {"error": "ไม่มีคลิปที่เสร็จแล้วและยังไม่ได้ตั้งเวลาในชุดนี้"}, 400
+    c = posts.db()
+    when = [r[0] for r in c.execute(f"SELECT when_at FROM posts WHERE id IN ({','.join('?' * len(ids))}) ORDER BY when_at", ids)]
+    c.close()
+    task = _queue("post", {"ids": ids, "dry_run": False, "ai_label": True})  # serial worker: runs after any current post task
+    return {"ids": ids, "when": when, "task": task}
 
 
 def _post_busy():

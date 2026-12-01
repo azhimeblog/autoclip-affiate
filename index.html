@@ -64,6 +64,62 @@ aside .card{position:sticky;top:86px}
 .ctbl img{width:44px;height:44px;object-fit:cover;border-radius:6px;display:block}
 .ctbl tr.pk{background:#eef7f1}
 .ctbl .num{text-align:right;white-space:nowrap}
+/* simple 3-step flow (stock) */
+#easy{max-width:1180px;margin:0 auto;padding:22px 20px 8px}
+.ez-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:980px){.ez-steps{grid-template-columns:1fr}}
+.ez{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.ez h2{font-size:17px;margin:0;display:flex;align-items:center;gap:10px}
+.ez h2 .n{width:30px;height:30px;border-radius:50%;color:#fff;display:grid;place-items:center;font-size:15px;flex:none}
+.ez p.hint{color:var(--mute);margin:0;font-size:13.5px}
+.ez textarea{min-height:96px}
+.ez .big{font-size:16px;padding:12px 18px;width:100%}
+.ez .counts{display:flex;flex-wrap:wrap;gap:6px}
+.ez .chip{font-size:12.5px;border-radius:99px;padding:3px 10px;background:#fff;border:1px solid var(--line);white-space:nowrap}
+.ez .chip.ok{background:#e6f4ec;border-color:#bfe0cc;color:#17603f;font-weight:600}
+.ez .chip.wait{background:#fff6e0;border-color:#f1dca4;color:#7a5600}
+.ez .chip.bad{background:#fdecea;border-color:#f3c2bd;color:#a12a1f}
+.ez-styles{display:flex;flex-direction:column;gap:6px}
+.ez-style{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line);border-radius:11px;padding:9px 11px;cursor:pointer;background:#fff;margin:0;font-weight:400}
+.ez-style.on{border-color:var(--acc);background:var(--soft)}
+.ez-style input{margin-top:4px}
+.ez-style b{display:block;font-size:14px}
+.ez-style span{font-size:12.5px;color:var(--mute)}
+.ez-n{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ez-n input{width:90px}
+.ez-b{border:1px solid var(--line);border-radius:11px;padding:10px 12px;background:#fff;display:flex;flex-direction:column;gap:6px}
+.ez-b .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.ez-b .top b{font-size:14px}
+.ez-b .row2{display:flex;gap:8px;align-items:center}
+.ez-b select{flex:1;padding:7px 9px;min-width:0}
+.ez-b button{padding:8px 12px;white-space:nowrap}
+.ez-queue{font-size:12.5px;color:var(--mute);line-height:1.7}
+.ez-stock{margin-top:16px}
+.ez-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.ez-p{border:1.5px solid var(--line);border-radius:11px;background:#fff;overflow:hidden;font-size:12.5px;position:relative;cursor:pointer}
+.ez-p.on{border-color:var(--acc2);box-shadow:0 0 0 2px #bfe0cc}
+.ez-p.dim{cursor:default;opacity:.75}
+.ez-p img,.ez-p .noimg{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#eee}
+.ez-p .noimg{display:grid;place-items:center;color:var(--mute);font-size:24px}
+.ez-p .t{padding:6px 8px 2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:500}
+.ez-p .m{padding:0 8px 7px;color:var(--mute)}
+.ez-p .tag{position:absolute;top:6px;left:6px;font-size:11.5px;border-radius:7px;padding:1px 7px;background:#fff}
+.ez-p.on .tag{background:var(--acc2);color:#fff}
+.ez-p .rm{position:absolute;top:6px;right:6px;background:rgba(0,0,0,.55);color:#fff;border-radius:7px;padding:0 7px;font-size:13px}
+.ez-msg{font-size:13px;min-height:18px;white-space:pre-wrap}
+.ez-msg.err{color:#b3261e}.ez-msg.ok{color:var(--acc2)}
+details.adv{max-width:1180px;margin:18px auto 0;padding:0 20px}
+details.adv>summary{cursor:pointer;list-style:none;background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:12px 16px;font-weight:600;color:var(--mute)}
+details.adv>summary::-webkit-details-marker{display:none}
+details.adv>main{padding-left:0;padding-right:0}
+header .menu{position:relative}
+header .menu>summary{list-style:none;cursor:pointer;font-weight:600;border:1px solid var(--line);border-radius:9px;padding:9px 14px;background:#fff;white-space:nowrap}
+header .menu>summary::-webkit-details-marker{display:none}
+header .menu .pop{position:absolute;right:0;top:44px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:220px;box-shadow:0 10px 30px rgba(0,0,0,.12);z-index:20}
+header .menu .pop button{width:100%;text-align:left}
+header>button,header>a{white-space:nowrap}
+@media(max-width:760px){header{flex-wrap:wrap;gap:8px;padding:12px 16px}header .sp,header #credits{display:none}
+  #easy{padding:16px 16px 4px}details.adv{padding:0 16px}main{padding-left:16px;padding-right:16px}}
 </style>
 </head>
 <body>
@@ -72,15 +128,51 @@ aside .card{position:sticky;top:86px}
   <button id="tabcart" onclick="setMode('cart')">🛒 คลิปขายของ</button>
   <button id="tabdrama" class="ghost" onclick="setMode('drama')">🎬 ละครสั้น</button>
   <a href="/clips" style="display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;background:var(--acc);color:#fff;font-weight:600;text-decoration:none;white-space:nowrap" title="ดูคลิปทั้งหมด ยอดวิว และยอดขาย">📚 คลังคลิป</a>
-  <span class="pill" id="jobpill">…</span>
   <span class="sp"></span>
   <span class="pill" id="credits">เครดิตเสียง …</span>
-  <button class="ghost" onclick="newJob()">+ คลิปใหม่</button>
+  <details class="menu"><summary>🔑 ล็อกอิน / เบราว์เซอร์ ▾</summary><div class="pop">
   <button class="ghost" onclick="task('login',{site:'shopee'}, r=>say(r.message))" title="ล็อกอิน Shopee + Shopee Affiliate (ครั้งแรก หรือเมื่อหลุด)">ล็อกอิน Shopee</button>
   <button class="ghost" onclick="task('login',{site:'facebook'}, r=>say(r.message))" title="ล็อกอิน Facebook สำหรับโพสต์ Reels (ครั้งแรก หรือเมื่อหลุด)">ล็อกอิน Facebook</button>
   <button class="ghost" onclick="task('login',{}, r=>say(r.message))" title="เปิด Chrome เปล่าๆ ให้ล็อกอิน (ครั้งแรก หรือเมื่อหลุด)">ล็อกอิน meta.ai</button>
   <button onclick="task('open',{}, r=>say(r.logged_in?'meta.ai พร้อมใช้ (ล็อกอินแล้ว)':'ยังไม่ได้ล็อกอิน — กด ล็อกอิน meta.ai ก่อน'))">เปิด meta.ai</button>
+  </div></details>
 </header>
+<div id="easy">
+  <div class="ez-steps">
+    <div class="ez">
+      <h2><span class="n" style="background:#2b5fa8">1</span>เติมสต็อกสินค้า</h2>
+      <p class="hint">วางลิงก์ Shopee ได้ทีละหลายลิงก์ ระบบดึงข้อมูล รูป และลิงก์ Affiliate เก็บไว้ในสต็อก (เว้นจังหวะตัวละ ~30 วิ กัน Shopee บล็อก)</p>
+      <textarea id="ezlinks" placeholder="https://s.shopee.co.th/...&#10;https://s.shopee.co.th/...&#10;(บรรทัดละลิงก์)"></textarea>
+      <button class="big" style="background:#2b5fa8" onclick="ezAdd()">＋ เพิ่มเข้าสต็อก</button>
+      <div class="counts" id="ezcounts"></div>
+      <div class="ez-msg" id="ezmsg1"></div>
+    </div>
+    <div class="ez">
+      <h2><span class="n" style="background:var(--acc)">2</span>ทำคลิป</h2>
+      <p class="hint">เลือกแบบคลิป แล้วกดทำ — ใช้สินค้าที่เข้าสต็อกก่อน หรือคลิกเลือกสินค้าเองในสต็อกด้านล่าง</p>
+      <div class="ez-styles" id="ezstyles"></div>
+      <div class="ez-n"><label style="margin:0">จำนวนคลิป</label><input type="number" id="ezn" value="3" min="1" max="30"><span class="small" id="ezpick"></span></div>
+      <button class="big acc" id="ezmake" onclick="ezMake()">🎬 ทำคลิป</button>
+      <div class="ez-msg" id="ezmsg2"></div>
+    </div>
+    <div class="ez">
+      <h2><span class="n" style="background:#1877f2">3</span>ตั้งเวลาโพสต์</h2>
+      <p class="hint">คลิปที่เสร็จแล้วขึ้นตรงนี้ กดตั้งเวลา ระบบลงต่อจากคิวเดิมของเพจ วันละ 2 คลิป (12:00 · 19:00) แล้วคอมเมนต์ลิงก์ตะกร้าให้เอง</p>
+      <div id="ezbatches" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div class="ez-queue" id="ezqueue"></div>
+      <div class="ez-msg" id="ezmsg3"></div>
+    </div>
+  </div>
+  <div class="ez ez-stock">
+    <h2 style="justify-content:space-between;flex-wrap:wrap"><span style="display:flex;align-items:center;gap:10px">📦 สต็อกสินค้า <span class="small" id="ezstockinfo"></span></span>
+      <span style="display:flex;gap:6px"><button class="ghost" style="padding:6px 12px;font-size:13px" onclick="ezClear()">ยกเลิกที่เลือก</button>
+      <button class="ghost" style="padding:6px 12px;font-size:13px" onclick="ezRetry()">ดึงตัวที่ค้าง/พังใหม่</button></span></h2>
+    <div class="ez-grid" id="ezgrid"></div>
+  </div>
+</div>
+
+<details class="adv" id="adv"><summary>⚙️ เครื่องมือขั้นสูง — ทำคลิปทีละตัว · ตั้งค่าเสียง/ภาพละเอียด · คลังสินค้าแบบตาราง · นายแบบและเพจ · โพสต์เอง</summary>
+<div style="display:flex;gap:10px;align-items:center;margin:8px 0 0"><span class="pill" id="jobpill">…</span><button class="ghost" onclick="newJob()">+ คลิปใหม่ (ทำทีละตัว)</button></div>
 <main id="cartmain">
 <section>
   <div class="card" style="border-color:#2b5fa8">
@@ -321,6 +413,7 @@ aside .card{position:sticky;top:86px}
   </div>
 </aside>
 </main>
+</details>
 <div id="dramamain" style="display:none;max-width:1180px;margin:0 auto;padding:24px 20px 80px">
   <div class="card" style="border-color:#b8325a">
     <h2><span class="n" style="background:#b8325a">🎬</span>ละครสั้น (ซีรีส์ ตอนละ ~2 นาทีครึ่ง)</h2>
@@ -755,7 +848,8 @@ loadBatches();
 // ---------- 🎬 drama tab ----------
 let DSER = [], DTIMER = null;
 function setMode(m){
-  $('cartmain').style.display = m === 'drama' ? 'none' : '';
+  $('easy').style.display = m === 'drama' ? 'none' : '';
+  $('adv').style.display = m === 'drama' ? 'none' : '';
   $('dramamain').style.display = m === 'drama' ? 'block' : 'none';
   $('tabcart').className = m === 'drama' ? 'ghost' : ''; $('tabdrama').className = m === 'drama' ? '' : 'ghost';
   try{ localStorage.setItem('ac:mode', m); }catch(e){}
@@ -823,6 +917,114 @@ async function dramaPost(job, n){
   }catch(e){ $('dstatus').textContent = 'โพสต์ไม่ได้: ' + e.message; }
 }
 try{ if (localStorage.getItem('ac:mode') === 'drama') setTimeout(() => setMode('drama'), 300); }catch(e){}
+</script>
+<script>
+// ---------- simple flow: stock → make → schedule (/api/stock*) ----------
+let EZ = {style: null, pick: new Set(), data: null};
+try { EZ.style = localStorage.getItem('ez:style'); } catch (e) {}
+const ezEsc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ezMsg = (n, m, cls) => { const el = $('ezmsg' + n); el.textContent = m || ''; el.className = 'ez-msg ' + (cls || ''); };
+const thDate = w => { if (!w) return 'ยังไม่มีคิว'; const d = new Date(w.replace(' ', 'T'));
+  return d.toLocaleDateString('th-TH', {day: 'numeric', month: 'short'}) + ' ' + w.slice(11, 16); };
+async function ezLoad() {
+  let d; try { d = await api('/api/stock'); } catch (e) { return; }
+  EZ.data = d;
+  if (!EZ.style || !d.styles.some(s => s.key === EZ.style)) EZ.style = d.styles[0].key;
+  const pname = id => (d.pages.find(p => p.id === id) || {}).name || ('เพจ ' + id);
+  // step 1
+  $('ezcounts').innerHTML = `<span class="chip ok">พร้อมทำคลิป ${d.ready.length}</span>` +
+    (d.fetching.length ? `<span class="chip wait">${d.fetching_now ? 'กำลังดึง' : 'รอดึง'} ${d.fetching.length}</span>` : '') +
+    (d.failed.length ? `<span class="chip bad">ดึงไม่ได้ ${d.failed.length}</span>` : '');
+  // step 2
+  $('ezstyles').innerHTML = d.styles.map(s => `<label class="ez-style ${s.key === EZ.style ? 'on' : ''}">
+    <input type="radio" name="ezstyle" value="${s.key}" ${s.key === EZ.style ? 'checked' : ''} onchange="ezSetStyle('${s.key}')">
+    <div><b>${ezEsc(s.label)}</b><span>${ezEsc(s.desc)}</span></div></label>`).join('');
+  EZ.pick.forEach(id => { if (!d.ready.some(p => p.id === id)) EZ.pick.delete(id); });
+  ezPickInfo();
+  // step 3
+  $('ezbatches').innerHTML = d.batches.filter(b => b.working || b.unscheduled || b.failed).slice(0, 5).map(b => {
+    const state = b.working ? `<span class="chip wait">กำลังทำ ${b.done}/${b.total}</span>`
+      : b.unscheduled ? `<span class="chip ok">เสร็จ ${b.unscheduled} คลิป รอตั้งเวลา</span>` : '';
+    const fail = b.failed ? `<span class="chip bad">ไม่สำเร็จ ${b.failed}</span>` : '';
+    const opts = d.pages.map(p => `<option value="${p.id}" ${p.id === b.page_id ? 'selected' : ''}>${ezEsc(p.name)}</option>`).join('');
+    return `<div class="ez-b"><div class="top"><b>${ezEsc(b.style_label || b.name)}</b><span class="small">${ezEsc(b.name.split(' · ').pop() || '')}</span></div>
+      <div class="counts">${state}${fail}</div>
+      ${b.unscheduled ? `<div class="row2"><select id="ezpg_${b.id}">${opts}</select>
+        <button style="background:#1877f2" onclick="ezSchedule('${b.id}')">📅 ตั้งเวลา ${b.unscheduled} คลิป</button></div>` : ''}</div>`;
+  }).join('') || '<div class="small">ยังไม่มีคลิปรอตั้งเวลา — ทำคลิปในขั้นที่ 2 ก่อน</div>';
+  $('ezqueue').innerHTML = '<b>คิวโพสต์ของแต่ละเพจถึง:</b><br>' + d.pages.map(p =>
+    `${ezEsc(p.name)} — ${thDate(d.last_slot[p.id])}`).join('<br>');
+  // stock grid
+  $('ezstockinfo').textContent = `${d.ready.length} พร้อม · ${d.fetching.length} รอดึง · ${d.failed.length} ดึงไม่ได้`;
+  const card = (p, kind) => {
+    const on = EZ.pick.has(p.id);
+    const tag = kind === 'ready' ? (on ? '✓ เลือก' : 'พร้อม') : kind === 'fetching' ? '⏳ รอดึง' : '⚠ ดึงไม่ได้';
+    const meta = kind === 'failed' ? ezEsc((p.error || '').slice(0, 60))
+      : [p.rating ? '★ ' + p.rating : '', p.sold, p.commission ? 'คอม ' + p.commission : ''].filter(Boolean).join(' · ');
+    return `<div class="ez-p ${on ? 'on' : ''} ${kind !== 'ready' ? 'dim' : ''}" ${kind === 'ready' ? `onclick="ezToggle('${p.id}')"` : ''} title="${ezEsc(p.title)}">
+      ${p.img ? `<img src="${p.img}" loading="lazy">` : '<div class="noimg">🛍</div>'}
+      <span class="tag">${tag}</span><span class="rm" title="เอาออกจากสต็อก" onclick="event.stopPropagation();ezRemove('${p.id}')">✕</span>
+      <div class="t">${ezEsc(kind === 'ready' ? p.title : (p.title.startsWith('http') ? 'ยังไม่ได้ดึงข้อมูล' : p.title))}</div><div class="m">${meta}</div></div>`;
+  };
+  $('ezgrid').innerHTML = d.ready.map(p => card(p, 'ready')).join('') + d.fetching.map(p => card(p, 'fetching')).join('') +
+    d.failed.map(p => card(p, 'failed')).join('') || '<div class="small">สต็อกว่าง — วางลิงก์ในขั้นที่ 1</div>';
+}
+function ezSetStyle(k) { EZ.style = k; try { localStorage.setItem('ez:style', k); } catch (e) {} ezLoad(); }
+function ezToggle(id) { EZ.pick.has(id) ? EZ.pick.delete(id) : EZ.pick.add(id); ezLoad(); }
+function ezClear() { EZ.pick.clear(); ezLoad(); }
+function ezPickInfo() {
+  const n = EZ.pick.size, ready = EZ.data ? EZ.data.ready.length : 0;
+  $('ezn').disabled = n > 0;
+  $('ezpick').textContent = n ? `ใช้ ${n} สินค้าที่เลือกในสต็อก` : `(มีพร้อม ${ready} ตัว)`;
+  $('ezmake').textContent = '🎬 ทำ ' + (n || $('ezn').value) + ' คลิป';
+}
+document.addEventListener('input', e => { if (e.target.id === 'ezn') ezPickInfo(); });
+async function ezAdd() {
+  const links = $('ezlinks').value.trim();
+  if (!links) return ezMsg(1, 'วางลิงก์ Shopee ก่อน', 'err');
+  ezMsg(1, 'กำลังเพิ่ม…');
+  try {
+    const r = await post('/api/stock/add', {links});
+    $('ezlinks').value = '';
+    ezMsg(1, `เพิ่ม ${r.links} ลิงก์` + (r.fetch.length ? ` · กำลังดึงข้อมูล ${r.fetch.length} ตัว (ดูความคืบหน้าที่แถบมุมขวาล่าง)` : '') +
+      (r.known ? ` · ${r.known} ตัวมีในสต็อก/เคยทำแล้ว` : ''), 'ok');
+  } catch (e) { ezMsg(1, e.message, 'err'); }
+  ezLoad();
+}
+async function ezRetry() {
+  try { const r = await post('/api/stock/retry', {}); ezMsg(1, r.count ? `ดึงใหม่ ${r.count} ตัว` : 'ไม่มีตัวที่ค้าง', 'ok'); }
+  catch (e) { ezMsg(1, e.message, 'err'); }
+  ezLoad();
+}
+async function ezRemove(id) {
+  if (!confirm('เอาสินค้านี้ออกจากสต็อก?')) return;
+  await post('/api/stock/remove', {ids: [id]}); EZ.pick.delete(id); ezLoad();
+}
+async function ezMake() {
+  const ids = [...EZ.pick], n = +$('ezn').value || 1;
+  const st = EZ.data.styles.find(s => s.key === EZ.style);
+  if (!ids.length && !EZ.data.ready.length) return ezMsg(2, 'สต็อกยังว่าง — เติมสต็อกในขั้นที่ 1 ก่อน', 'err');
+  if (!confirm(`ทำ ${ids.length || Math.min(n, EZ.data.ready.length)} คลิป แบบ "${st.label}"?`)) return;
+  ezMsg(2, 'กำลังเริ่ม…');
+  try {
+    const r = await post('/api/stock/make', {style: EZ.style, n, ids});
+    EZ.pick.clear();
+    ezMsg(2, `เริ่มทำ ${r.count} คลิปแล้ว (~6-8 นาทีต่อคลิป) — ดูขั้นตอนที่แถบมุมขวาล่าง เสร็จแล้วไปขั้นที่ 3`, 'ok');
+  } catch (e) { ezMsg(2, e.message, 'err'); }
+  ezLoad();
+}
+async function ezSchedule(bid) {
+  const page = +$('ezpg_' + bid).value;
+  const pname = (EZ.data.pages.find(p => p.id === page) || {}).name;
+  if (!confirm(`ตั้งเวลาโพสต์คลิปชุดนี้ลงเพจ "${pname}" ต่อจากคิวเดิม?`)) return;
+  ezMsg(3, 'กำลังจองเวลา…');
+  try {
+    const r = await post('/api/stock/schedule', {batch: bid, page_id: page});
+    ezMsg(3, `จองแล้ว ${r.ids.length} คลิป: ${r.when.map(thDate).join(', ')} — ระบบกำลังตั้งเวลาใน Facebook ให้`, 'ok');
+  } catch (e) { ezMsg(3, e.message, 'err'); }
+  ezLoad();
+}
+ezLoad(); setInterval(() => { if (!document.hidden) ezLoad(); }, 8000);
 </script>
 <script src="/activity.js"></script>
 </body>

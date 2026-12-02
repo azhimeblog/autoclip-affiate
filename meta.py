@@ -568,6 +568,24 @@ def grab_videos(out_dir, skip=()):
     return saved
 
 
+_seen_videos = set()  # md5 of every clip gen_video returned: meta.ai sometimes still shows the previous chat's video
+
+
+def _fresh(got):
+    """Drop downloads that are byte-for-byte a clip already used (another product's shot)."""
+    import hashlib
+    out = []
+    for g in got:
+        with open(g["file"], "rb") as f:
+            h = hashlib.md5(f.read()).hexdigest()
+        if h in _seen_videos:
+            os.remove(g["file"])
+        else:
+            _seen_videos.add(h)
+            out.append(g)
+    return out
+
+
 def gen_video(prompt, out_dir, prefix="Animate: ", image=None, timeout=300):
     """Ask meta.ai for a video and download the new one(s) it shows."""
     p = page()
@@ -597,5 +615,9 @@ def gen_video(prompt, out_dir, prefix="Animate: ", image=None, timeout=300):
         if new:
             _progress(f"วิดีโอมาแล้ว ({_mmss(time.time() - start)}) กำลังดาวน์โหลด")
             time.sleep(6)  # let all variants appear
-            return grab_videos(out_dir, skip=before)
+            got = _fresh(grab_videos(out_dir, skip=before))
+            if got:
+                return got
+            before.update(new)  # an old video came back under a new address: keep waiting for the real one
+            _progress("ได้วิดีโอเก่าซ้ำ รอวิดีโอใหม่ต่อ…")
     raise TimeoutError("ยังไม่เห็นวิดีโอใน meta.ai — ถ้าคุณกดเจนเองในหน้าต่าง Chrome แล้ว ใช้ปุ่ม 'ดึงวิดีโอจากหน้า meta.ai'")

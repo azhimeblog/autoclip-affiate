@@ -601,6 +601,9 @@ def label_digits(label):
     import auto  # number reader lives there; imported lazily (auto imports this module)
 
     def conv(m):
+        one = dict(zip("ศูนย์ หนึ่ง สอง สาม สี่ ห้า หก เจ็ด แปด เก้า".split(), "0123456789"))
+        if re.fullmatch(rf"(?:{'|'.join(one)}){{3,}}\s*", m.group(0)):  # read digit by digit: สามศูนย์สี่ = 304
+            return " " + "".join(one[x] for x in re.findall("|".join(one), m.group(0))) + " "
         nums = auto._thai_numbers(m.group(0))
         if not nums:
             return m.group(0)

@@ -110,7 +110,7 @@ def number_flags(script, details):
 
 
 BANNED = [(r"ราคา|บาท|ลดราคา|โปรโมชัน|ส่วนลด|ฟรีค่าส่ง", "พูดถึงราคา/โปร"),
-          (r"รักษา|หายขาด|นอนหลับ|ช่วยให้หลับ|ลดน้ำหนัก|ผอม|ปลอดภัย 100|ดีต่อสุขภาพ|ปวดคอ|(?:นอน|เสียง|แก้|เลิก|หาย|เรื่อง|ลด)(?:การ)?กรน", "อ้างเรื่องสุขภาพ"),
+          (r"รักษา|หายขาด|นอนหลับ|ช่วยให้หลับ|ลดน้ำหนัก|ผอม|ปลอดภัย 100|ดีต่อสุขภาพ|ปวดคอ|ทางเดินหายใจ|กรน(?:น้อย|ดัง)|(?:นอน|เสียง|แก้|เลิก|หาย|เรื่อง|ลด)(?:การ)?กรน", "อ้างเรื่องสุขภาพ"),
           (r"(?i)\bpov\b|พีโอวี", "คำกำกับฉากถูกอ่านออกเสียง")]
 
 
@@ -308,6 +308,9 @@ def make_clip(b, i, log):
             notes.append(f"ตรวจด้วย meta.ai ไม่สำเร็จ: {e}")
         script, more = rule_fix(script)  # the rewrite must still obey the hard rules
         notes += more
+        hooks = [h for h in hooks if not any(re.search(pat, h) for pat, _ in BANNED)] or hooks
+        if "ผู้ชาย" in (st.get("voice_style") or ""):  # a male narrator must not be subtitled with คะ/ค่ะ
+            script = re.sub(r"ค่ะ|คะ(?!แนน)", "ครับ", script)
         known = info["title"] + " " + info["description"] + " " + social
         m = re.search(r"([\d.]+)\s*(พัน|หมื่น|แสน|ล้าน)", it.get("sold") or "")
         if m:  # Shopee's "20พัน+" is 20,000: let the script say "สองหมื่นกว่า" without a false flag

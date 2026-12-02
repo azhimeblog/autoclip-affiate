@@ -608,6 +608,8 @@ def gen_video(prompt, out_dir, prefix="Animate: ", image=None, timeout=300):
             tail = p.evaluate("() => document.body.innerText.slice(-3000)")
             if re.search(r"I can.t generate|ไม่สามารถสร้าง", tail):
                 raise RuntimeError("meta.ai ปฏิเสธการสร้างวิดีโอนี้ (I can't generate this video)")
+            if re.search(r"You reached your limit|quota limit on video", tail):
+                raise RuntimeError("meta.ai เต็มโควตาสร้างวิดีโอของวันนี้ — รอโควตารีเซ็ตแล้วกดทำต่อ")
             if "Something went wrong" in tail:
                 raise RuntimeError("meta.ai error: Something went wrong")
             if re.search(r"didn.t go through|overloaded", tail):

@@ -491,8 +491,8 @@ def run(bid, log=print):
             msg = str(e)
             b["items"][i].update(status="ไม่สำเร็จ", error=msg[:400])
             log(f"[{i + 1}] ไม่สำเร็จ: {msg[:200]}")
-            if "ยืนยันว่าไม่ใช่บอต" in msg or "ล็อกอิน" in msg:
-                b["paused"] = msg  # needs the user (CAPTCHA/login); stop instead of failing every item
+            if "ยืนยันว่าไม่ใช่บอต" in msg or "ล็อกอิน" in msg or "เต็มโควตา" in msg:
+                b["paused"] = msg  # needs the user (CAPTCHA/login) or a new day (meta.ai quota); stop instead of failing every item
                 save(b)
                 write_manifest(b)
                 break

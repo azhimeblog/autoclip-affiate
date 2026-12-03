@@ -493,7 +493,16 @@ class Setup
         foreach (var rel in U.ReadText(Path.Combine(root, "update", "manifest.txt")).Split('\n'))
             try { if (rel.Trim().Length > 0) File.Delete(Path.Combine(root, "app", rel.Trim().Replace('/', '\\'))); } catch { }
         foreach (var d in new[] { "python", "ffmpeg", "update", "logs" })
-            try { Directory.Delete(Path.Combine(root, d), true); } catch { }
+            for (int i = 0; i < 10 && Directory.Exists(Path.Combine(root, d)); i++)
+            {   // files of just-stopped processes can stay locked for a moment
+                try { Directory.Delete(Path.Combine(root, d), true); } catch { Thread.Sleep(1000); }
+            }
+        try
+        {   // code folders left empty (docs, fonts, tools...); folders with the user's files stay
+            foreach (var d in Directory.GetDirectories(Path.Combine(root, "app"), "*", SearchOption.AllDirectories).OrderByDescending(x => x.Length))
+                if (!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d);
+        }
+        catch { }
         // this exe is running: delete it a moment after exit
         Process.Start(new ProcessStartInfo("cmd.exe", "/c timeout /t 3 /nobreak >nul & del /f /q \"" + Path.Combine(root, P.Name + ".exe")
             + "\" \"" + Path.Combine(root, "agent.ini") + "\"") { CreateNoWindow = true, UseShellExecute = false });
@@ -703,7 +712,7 @@ class Agent : ApplicationContext
             me.Exited += (s, e) => OnExit(me);
             Log("=== server started (v" + Ver() + ", pid " + me.Id + ")");
         }
-        ThreadPool.QueueUserWorkItem(_ => { if (WaitUp(90)) SetStatus("ทำงานอยู่"); });
+        if (!updating) ThreadPool.QueueUserWorkItem(_ => { if (WaitUp(90)) SetStatus("ทำงานอยู่"); });
     }
 
     void OnExit(Process p)
@@ -742,8 +751,29 @@ class Agent : ApplicationContext
 
     bool WaitUp(int seconds)
     {
-        for (int i = 0; i < seconds; i++) { if (Up()) return true; Thread.Sleep(1000); }
+        var end = DateTime.Now.AddSeconds(seconds);
+        while (DateTime.Now < end) { if (Up()) return true; Thread.Sleep(1000); }
         return false;
+    }
+
+    // Start the server and wait until it answers. False as soon as it exits or after `seconds`. While this runs
+    // the crash watcher does not restart it (updating is true).
+    bool StartAndVerify(int seconds)
+    {
+        updating = true;
+        StartServer();
+        Process p;
+        lock (srvLock) p = srv;
+        var end = DateTime.Now.AddSeconds(seconds);
+        bool ok = false;
+        while (DateTime.Now < end)
+        {
+            if (Up()) { ok = true; break; }
+            if (p == null || p.HasExited) break;
+            Thread.Sleep(1000);
+        }
+        updating = false;
+        return ok;
     }
 
     bool Idle()
@@ -802,6 +832,12 @@ class Agent : ApplicationContext
                 latestVer = l[0]; zipUrl = l[1]; setupUrl = l[2];
                 zip = Path.Combine(dl, "next.zip");
             }
+            string badFile = Path.Combine(root, "update", "bad.txt");
+            if (U.ReadText(badFile) == latestVer)
+            {   // this release already failed to start here: wait for the next one
+                if (manual) Balloon("เวอร์ชัน v" + latestVer + " เปิดไม่ขึ้นในเครื่องนี้ รอเวอร์ชันถัดไป");
+                return;
+            }
             if (!U.Newer(latestVer, Ver()))
             {
                 if (manual) Balloon("เป็นเวอร์ชันล่าสุดแล้ว (v" + Ver() + ")");
@@ -829,11 +865,10 @@ class Agent : ApplicationContext
                 Log("update apply failed: " + e.Message);
                 Code.Rollback(root);
             }
-            updating = false;
-            StartServer();
-            if (!WaitUp(120))
+            if (!StartAndVerify(120))
             {
                 Log("new version did not start: rolling back to " + oldVer);
+                File.WriteAllText(badFile, latestVer);
                 updating = true;
                 StopServer();
                 Code.Rollback(root);
@@ -843,6 +878,7 @@ class Agent : ApplicationContext
                 return;
             }
             Log("updated " + oldVer + " -> " + Ver());
+            SetStatus("ทำงานอยู่");
             Balloon("อัปเดตเป็นเวอร์ชัน " + Ver() + " แล้ว");
             SelfUpdate(zip, setupUrl);
         }

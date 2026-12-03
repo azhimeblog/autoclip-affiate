@@ -35,7 +35,24 @@
 
 ![หน้าหลัก AutoClip](docs/screenshots/app.jpg)
 
-## ติดตั้ง (Windows)
+## ติดตั้ง (Windows) — แบบโปรแกรม แนะนำ
+1. ลง Google Chrome ไว้ก่อน
+2. ดาวน์โหลด `SORADADAUTO-Setup.exe` จากหน้า [Releases](https://github.com/azhimeblog/autoclip-affiate/releases/latest) แล้วเปิด
+   (Windows อาจขึ้น "Windows protected your PC" เพราะไฟล์ไม่มีลายเซ็น กด More info → Run anyway)
+3. กด "ติดตั้ง" รอ 5–15 นาที ตัวติดตั้งลง Python, ffmpeg, ตัวโปรแกรม และไลบรารีให้เอง ที่ `%LOCALAPPDATA%\SORADADAUTO`
+   (เครื่องที่มีการ์ดจอ NVIDIA จะลงตัวเร่งทำซับเพิ่ม ~1–2 GB)
+4. โปรแกรมอยู่ที่ไอคอนข้างนาฬิกา เปิดเองตอนเปิดเครื่อง ดับเบิลคลิกไอคอนเพื่อเปิดหน้าต่าง
+5. ล็อกอิน meta.ai, Shopee Affiliate และ Facebook ในหน้าต่าง Chrome ของโปรแกรม (ครั้งแรกครั้งเดียว)
+
+**อัปเดตเอง:** ตัวโปรแกรมเช็กเวอร์ชันใหม่จาก GitHub Releases ตอนเปิดและทุก 6 ชั่วโมง อัปเดตเมื่อไม่มีงานค้าง
+ถ้าเวอร์ชันใหม่เปิดไม่ขึ้นจะย้อนกลับเวอร์ชันเดิมเอง · คลิกขวาที่ไอคอน → "ตรวจอัปเดตตอนนี้" ได้
+ข้อมูล (สต็อก คลิป คิวโพสต์) อยู่ใน `%LOCALAPPDATA%\SORADADAUTOpp` และไม่ถูกแตะตอนอัปเดตหรือถอนการติดตั้ง
+
+**ออกเวอร์ชันใหม่ (คนดูแลโค้ด):** commit ให้เรียบร้อย แล้ว `python -X utf8 tools/release.py` (เลขเวอร์ชันขึ้นเอง, build
+`installer/SORADADAUTO.cs` ด้วย `installer/build.ps1`, push, tag และสร้าง Release พร้อมแนบ Setup.exe)
+เปลี่ยนตัว agent เมื่อไร ให้ขึ้นเลขใน `installer/AGENT_VERSION` และ `AgentVersion` ใน `SORADADAUTO.cs` ด้วย
+
+## ติดตั้งแบบนักพัฒนา (git)
 1. ลงก่อน: Python 3.12+, Google Chrome, ffmpeg (`winget install Gyan.FFmpeg`), Git
 2. โคลน repo
    ```powershell

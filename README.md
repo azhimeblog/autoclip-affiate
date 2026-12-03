@@ -37,6 +37,8 @@
 
 ## ติดตั้ง (Windows) — แบบโปรแกรม แนะนำ
 1. ลง Google Chrome ไว้ก่อน
+![ตัวติดตั้ง](docs/installer.png)
+
 2. ดาวน์โหลด `SORADADAUTO-Setup.exe` จากหน้า [Releases](https://github.com/azhimeblog/autoclip-affiate/releases/latest) แล้วเปิด
    (Windows อาจขึ้น "Windows protected your PC" เพราะไฟล์ไม่มีลายเซ็น กด More info → Run anyway)
 3. กด "ติดตั้ง" รอ 5–15 นาที ตัวติดตั้งลง Python, ffmpeg, ตัวโปรแกรม และไลบรารีให้เอง ที่ `%LOCALAPPDATA%\SORADADAUTO`

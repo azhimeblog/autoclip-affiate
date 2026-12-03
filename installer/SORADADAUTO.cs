@@ -72,7 +72,9 @@ static class P
             string lf = Path.Combine(setup.Root, "install.log");
             return setup.Run(m => { try { File.AppendAllText(lf, m + Environment.NewLine, Encoding.UTF8); } catch { } }) ? 0 : 1;
         }
-        Application.Run(new SetupForm(setup));
+        var form = new SetupForm(setup);
+        if (a.Get("--demo") != null) form.Shown += (o, e) => form.Demo(int.Parse(a.Get("--demo")));
+        Application.Run(form);
         return 0;
     }
 }
@@ -513,10 +515,17 @@ class Setup
 
 class SetupForm : Form
 {
+    static readonly Color Orange = Color.FromArgb(228, 87, 46), Ink = Color.FromArgb(34, 34, 34), Grey = Color.FromArgb(120, 120, 120);
+    static readonly string[] StepNames = { "Python", "ffmpeg (ตัดต่อวิดีโอ)", "ตัวโปรแกรม SORADADAUTO", "ไลบรารี (ทำซับ ควบคุม Chrome)",
+                                           "ทางลัด และเปิดเองตอนเปิดเครื่อง", "ตรวจความพร้อมของเครื่อง" };
     readonly Setup setup;
+    readonly Label[] steps = new Label[6];
+    readonly Label now = new Label();
     readonly TextBox box = new TextBox();
     readonly Button go = new Button();
     readonly ProgressBar bar = new ProgressBar();
+    readonly LinkLabel more = new LinkLabel();
+    int cur = -1;
     bool done;
 
     public SetupForm(Setup s)
@@ -524,27 +533,95 @@ class SetupForm : Form
         setup = s;
         Text = "ติดตั้ง SORADADAUTO";
         try { Icon = Icon.ExtractAssociatedIcon(P.Exe); } catch { }
-        Width = 640; Height = 470;
+        ClientSize = new Size(560, 470);
+        FormBorderStyle = FormBorderStyle.FixedSingle;
+        MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
+        BackColor = Color.White;
         Font = new Font("Leelawadee UI", 10f);
-        var head = new Label { Text = "SORADADAUTO — ทำคลิปขายของและโพสต์อัตโนมัติ\nติดตั้งที่ " + s.Root +
-            "\nต้องต่ออินเทอร์เน็ต ใช้เวลาราว 5–15 นาที (ดาวน์โหลด Python, ffmpeg และตัวโปรแกรม)",
-            Dock = DockStyle.Top, Height = 72, Padding = new Padding(12, 10, 12, 0) };
-        box.Multiline = true; box.ReadOnly = true; box.ScrollBars = ScrollBars.Vertical; box.Dock = DockStyle.Fill;
-        box.Font = new Font("Consolas", 9f); box.BackColor = Color.White;
-        var bottom = new Panel { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(12, 10, 12, 10) };
-        go.Text = "ติดตั้ง"; go.Width = 150; go.Dock = DockStyle.Right;
-        go.BackColor = Color.FromArgb(228, 87, 46); go.ForeColor = Color.White; go.FlatStyle = FlatStyle.Flat;
-        bar.Dock = DockStyle.Fill; bar.Style = ProgressBarStyle.Marquee; bar.Visible = false; bar.MarqueeAnimationSpeed = 30;
-        bottom.Controls.Add(bar); bottom.Controls.Add(go);
-        Controls.Add(box); Controls.Add(head); Controls.Add(bottom);
+
+        var head = new Panel { Dock = DockStyle.Top, Height = 92, BackColor = Orange };
+        var logo = new PictureBox { Location = new Point(22, 20), Size = new Size(52, 52), SizeMode = PictureBoxSizeMode.Zoom };
+        try { logo.Image = new Icon(Icon, 64, 64).ToBitmap(); } catch { }
+        var title = new Label { Text = "SORADADAUTO", Font = new Font("Leelawadee UI", 20f, FontStyle.Bold), ForeColor = Color.White,
+                                AutoSize = true, Location = new Point(84, 14), BackColor = Color.Transparent };
+        var sub = new Label { Text = "ทำคลิปขายของ ตั้งเวลาโพสต์ คอมเมนต์ลิงก์ อัตโนมัติ", ForeColor = Color.FromArgb(255, 232, 222),
+                              AutoSize = true, Location = new Point(88, 56), BackColor = Color.Transparent };
+        head.Controls.AddRange(new Control[] { logo, title, sub });
+
+        var where = new Label { Text = "ติดตั้งที่  " + s.Root, ForeColor = Grey, AutoEllipsis = true, Font = new Font("Leelawadee UI", 9f),
+                                Location = new Point(24, 104), Size = new Size(512, 20) };
+        var hint = new Label { Text = "ต้องต่ออินเทอร์เน็ต ใช้เวลาราว 5–15 นาที ระหว่างนี้ใช้คอมทำอย่างอื่นได้", ForeColor = Grey,
+                               Font = new Font("Leelawadee UI", 9f), Location = new Point(24, 124), Size = new Size(512, 20) };
+        Controls.AddRange(new Control[] { head, where, hint });
+        for (int i = 0; i < 6; i++)
+        {
+            steps[i] = new Label { Text = "○   " + StepNames[i], ForeColor = Grey, Location = new Point(28, 158 + i * 30), Size = new Size(500, 26),
+                                   Font = new Font("Leelawadee UI", 10.5f) };
+            Controls.Add(steps[i]);
+        }
+        now.Location = new Point(24, 344); now.Size = new Size(512, 20); now.ForeColor = Grey; now.AutoEllipsis = true;
+        now.Font = new Font("Leelawadee UI", 9f);
+        bar.Location = new Point(24, 368); bar.Size = new Size(512, 8); bar.Maximum = 60; bar.Style = ProgressBarStyle.Continuous;
+        more.Text = "ดูรายละเอียด"; more.Location = new Point(24, 422); more.AutoSize = true; more.LinkColor = Grey;
+        more.LinkClicked += (o, e) => ToggleLog();
+        go.Text = "ติดตั้ง"; go.Location = new Point(376, 410); go.Size = new Size(160, 42);
+        go.BackColor = Orange; go.ForeColor = Color.White; go.FlatStyle = FlatStyle.Flat; go.FlatAppearance.BorderSize = 0;
+        go.Font = new Font("Leelawadee UI", 11f, FontStyle.Bold); go.Cursor = Cursors.Hand;
+        box.Multiline = true; box.ReadOnly = true; box.ScrollBars = ScrollBars.Vertical; box.Visible = false;
+        box.Location = new Point(24, 150); box.Size = new Size(512, 220); box.Font = new Font("Consolas", 8.5f); box.BackColor = Color.FromArgb(248, 248, 248);
+        Controls.AddRange(new Control[] { now, bar, more, go, box });
+        box.BringToFront();
         go.Click += OnGo;
+        AcceptButton = go;
+    }
+
+    void ToggleLog()
+    {
+        box.Visible = !box.Visible;
+        more.Text = box.Visible ? "ซ่อนรายละเอียด" : "ดูรายละเอียด";
+    }
+
+    void Mark(int i, string sign, Color c)
+    {
+        steps[i].Text = sign + "   " + StepNames[i];
+        steps[i].ForeColor = c;
+        steps[i].Font = new Font("Leelawadee UI", 10.5f, sign == "●" ? FontStyle.Bold : FontStyle.Regular);
     }
 
     void Log(string m)
     {
         if (InvokeRequired) { BeginInvoke(new Action<string>(Log), m); return; }
         box.AppendText(m + Environment.NewLine);
+        if (m.Length > 2 && char.IsDigit(m[0]) && m[1] == '/')
+        {
+            int i = m[0] - '1';
+            if (cur >= 0) Mark(cur, "✓", Color.FromArgb(46, 140, 70));
+            cur = i;
+            Mark(i, "●", Ink);
+            bar.Value = Math.Min(bar.Maximum, i * 10 + 2);
+            now.Text = "";
+        }
+        else if (m.StartsWith("✓"))
+        {
+            if (cur >= 0) Mark(cur, "✓", Color.FromArgb(46, 140, 70));
+            bar.Value = bar.Maximum;
+            now.Text = "ติดตั้งเสร็จแล้ว — โปรแกรมจะอยู่ที่ไอคอนข้างนาฬิกา และเปิดเองตอนเปิดเครื่อง";
+            now.ForeColor = Color.FromArgb(46, 140, 70);
+        }
+        else if (m.StartsWith("✗"))
+        {
+            if (cur >= 0) Mark(cur, "✗", Color.FromArgb(198, 40, 40));
+            now.Text = m.Substring(1).Trim();
+            now.ForeColor = Color.FromArgb(198, 40, 40);
+        }
+        else
+        {
+            string t = m.Trim();
+            if (t.Length > 0) now.Text = t;
+            if (t.StartsWith("⚠")) { now.ForeColor = Color.FromArgb(180, 100, 0); }
+            if (cur >= 0 && bar.Value < cur * 10 + 9) bar.Value++;
+        }
     }
 
     void OnGo(object sender, EventArgs e)
@@ -555,17 +632,31 @@ class SetupForm : Form
             Close();
             return;
         }
-        go.Enabled = false; bar.Visible = true;
+        go.Enabled = false; go.Text = "กำลังติดตั้ง…"; go.BackColor = Color.FromArgb(240, 160, 130);
+        for (int i = 0; i < 6; i++) Mark(i, "○", Grey);
+        cur = -1; bar.Value = 0;
         new Thread(() =>
         {
             bool ok = setup.Run(Log);
             BeginInvoke(new Action(() =>
             {
-                bar.Visible = false; go.Enabled = true;
-                if (ok) { done = true; go.Text = "เปิด SORADADAUTO"; }
+                go.Enabled = true; go.BackColor = Orange;
+                if (ok) { done = true; go.Text = "เปิดโปรแกรม"; }
                 else go.Text = "ลองใหม่";
             }));
         }) { IsBackground = true }.Start();
+    }
+
+    // for screenshots in the docs: show the window as it looks part-way through
+    public void Demo(int step)
+    {
+        for (int i = 0; i < 6; i++)
+            if (i < step) Mark(i, "✓", Color.FromArgb(46, 140, 70));
+            else if (i == step) Mark(i, "●", Ink);
+        bar.Value = Math.Min(bar.Maximum, step * 10 + 6);
+        now.Text = step < 6 ? "ดาวน์โหลดแล้ว 120 / 260 MB" : "ติดตั้งเสร็จแล้ว";
+        if (step >= 6) { go.Text = "เปิดโปรแกรม"; now.ForeColor = Color.FromArgb(46, 140, 70); }
+        else { go.Text = "กำลังติดตั้ง…"; go.BackColor = Color.FromArgb(240, 160, 130); }
     }
 }
 

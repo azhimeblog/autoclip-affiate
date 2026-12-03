@@ -8,6 +8,8 @@ import meta, pipeline, shopee
 HERE = os.path.dirname(os.path.abspath(__file__))
 BATCHES = os.path.join(HERE, "batches")
 JOBS = os.path.join(HERE, "jobs")
+for _d in (BATCHES, JOBS):  # a fresh install starts without them
+    os.makedirs(_d, exist_ok=True)
 STOP = set()  # batch ids asked to stop
 
 

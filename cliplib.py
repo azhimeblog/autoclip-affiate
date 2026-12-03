@@ -14,8 +14,7 @@ def _style(st):
 
 
 def clips():
-    c = sqlite3.connect(catalog.DB, timeout=30)
-    c.row_factory = sqlite3.Row
+    c = catalog.db()
     prod = {r["id"]: dict(r) for r in c.execute("SELECT id, title, rating, reviews, url, affiliate FROM products")}
     plist = {}
     for r in posts.db().execute("SELECT * FROM posts ORDER BY id"):
@@ -23,7 +22,7 @@ def clips():
     c.close()
     st = {r["post_id"]: dict(r) for r in stats.db().execute("SELECT * FROM post_stats")}
     out = []
-    for bid in sorted(os.listdir(auto.BATCHES), reverse=True):
+    for bid in sorted(os.listdir(auto.BATCHES) if os.path.isdir(auto.BATCHES) else [], reverse=True):
         try:
             b = auto.load(bid)
         except Exception:

@@ -25,9 +25,7 @@ SAME_GAP = dt.timedelta(days=2)  # minimum time between two posts of the same pr
 
 
 def _db():
-    c = sqlite3.connect(catalog.DB)
-    c.row_factory = sqlite3.Row
-    return c
+    return catalog.db()  # creates the products table on a fresh install
 
 
 def _pid(link):

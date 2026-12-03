@@ -7,7 +7,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROFILE = os.path.join(os.environ.get("LOCALAPPDATA", HERE), "autoclip", "meta-profile")
 URL = "https://www.meta.ai/"
 
-CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+CHROME = next((p for p in (os.path.join(os.environ.get(v) or "?", "Google", "Chrome", "Application", "chrome.exe")
+                           for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")) if os.path.exists(p)),
+              r"C:\Program Files\Google\Chrome\Application\chrome.exe")  # per-user Chrome installs too
 PORT = 9333
 # Detach Chrome from the server process so restarting the server doesn't kill the window.
 DETACH = 0x00000008 | 0x00000200 | 0x01000000  # DETACHED_PROCESS | NEW_PROCESS_GROUP | BREAKAWAY_FROM_JOB

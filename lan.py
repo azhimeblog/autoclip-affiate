@@ -8,7 +8,7 @@ from flask import redirect, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 CFG = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "autoclip", "lan.json")
-PORT = 5177
+PORT = int(os.environ.get("AC_PORT") or 5177)
 OPEN = {"/login", "/api/login", "/favicon.ico"}  # reachable before logging in
 
 

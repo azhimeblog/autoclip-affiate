@@ -14,7 +14,7 @@ import datetime as dt, json, os, re, shutil, sqlite3, subprocess, sys, time, url
 AC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(AC)
 sys.path.insert(0, AC)
-API = "http://127.0.0.1:5177"
+API = "http://127.0.0.1:" + (os.environ.get("AC_PORT") or "5177")
 PRESETS = json.load(open(os.path.join(AC, "tools", "presets.json"), encoding="utf-8"))
 OUT = os.path.join(AC, "jobs", "fbtest")
 

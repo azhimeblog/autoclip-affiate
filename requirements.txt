@@ -2,3 +2,5 @@ flask
 playwright
 numpy
 faster-whisper
+pillow
+opencv-python

@@ -357,9 +357,19 @@ def cookie_ticker():
         _queue("cookies", {})
 
 
-threading.Thread(target=stats_ticker, daemon=True).start()
-threading.Thread(target=cookie_ticker, daemon=True).start()
-threading.Thread(target=comment_ticker, daemon=True).start()
+if not os.environ.get("AC_NO_TICKERS"):  # off only for a throwaway test copy of the installed app
+    threading.Thread(target=stats_ticker, daemon=True).start()
+    threading.Thread(target=cookie_ticker, daemon=True).start()
+    threading.Thread(target=comment_ticker, daemon=True).start()
+
+
+@app.get("/api/version")
+def api_version():
+    try:
+        v = open(os.path.join(HERE, "VERSION"), encoding="utf-8").read().strip()
+    except OSError:
+        v = "dev"
+    return {"version": v, "agent": bool(os.environ.get("AC_AGENT"))}
 
 
 @app.get("/")
@@ -932,6 +942,8 @@ def lan_restart():
 
     def go():
         time.sleep(0.5)
+        if os.environ.get("AC_AGENT"):  # the installed tray agent starts the server again by itself
+            os._exit(0)
         env = dict(os.environ, AC_NOBROWSER="1")
         subprocess.Popen('cmd /c "timeout /t 3 /nobreak >nul & start "SORADADAUTO" /min start.bat"', cwd=HERE, env=env,
                          creationflags=0x00000008)  # DETACHED_PROCESS: survives this process
@@ -949,7 +961,7 @@ def api_credits():
 
 
 if __name__ == "__main__":
-    print("SORADADAUTO: http://127.0.0.1:5177", flush=True)
+    print(f"SORADADAUTO: http://127.0.0.1:{lan.PORT}", flush=True)
     if lan.enabled():
         print("จากเครื่องอื่นในวง Wi-Fi: " + "  ".join(lan.addresses()), flush=True)
-    app.run(lan.host(), 5177, threaded=True)
+    app.run(lan.host(), lan.PORT, threaded=True)

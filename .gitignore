@@ -39,3 +39,6 @@ luggage_*.txt
 
 # watchdog log
 tools/watchdog.log
+
+# built installer (attached to GitHub releases, not committed)
+dist/

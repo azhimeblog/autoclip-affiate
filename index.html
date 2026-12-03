@@ -137,7 +137,7 @@ header>button,header>a{white-space:nowrap}
 </head>
 <body>
 <header>
-  <h1>SORADAD<b>AUTO</b></h1>
+  <h1>SORADAD<b>AUTO</b> <span id="appver" class="small" style="font-weight:400;opacity:.55"></span></h1>
   <button id="tabcart" onclick="setMode('cart')">🛒 คลิปขายของ</button>
   <button id="tabdrama" class="ghost" onclick="setMode('drama')">🎬 ละครสั้น</button>
   <a href="/clips" style="display:inline-flex;align-items:center;gap:6px;padding:9px 16px;border-radius:10px;background:var(--acc);color:#fff;font-weight:600;text-decoration:none;white-space:nowrap" title="ดูคลิปทั้งหมด ยอดวิว และยอดขาย">📚 คลังคลิป</a>
@@ -1106,6 +1106,7 @@ async function ezSchedule(bid) {
   } catch (e) { ezMsg(3, e.message, 'err'); }
   ezLoad();
 }
+fetch('/api/version').then(r => r.json()).then(v => { $('appver').textContent = 'v' + v.version; }).catch(() => {});
 async function lanOpen() {
   $('lanbox').style.display = 'grid'; $('lanmsg').textContent = '';
   try {

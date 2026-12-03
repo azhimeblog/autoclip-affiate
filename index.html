@@ -190,7 +190,8 @@ header>button,header>a{white-space:nowrap}
   <div class="ez ez-stock">
     <h2 style="justify-content:space-between;flex-wrap:wrap"><span style="display:flex;align-items:center;gap:10px">📦 สต็อกสินค้า <span class="small" id="ezstockinfo"></span></span>
       <span style="display:flex;gap:6px"><button class="ghost" style="padding:6px 12px;font-size:13px" onclick="ezClear()">ยกเลิกที่เลือก</button>
-      <button class="ghost" style="padding:6px 12px;font-size:13px" onclick="ezRetry()">ดึงตัวที่ค้าง/พังใหม่</button></span></h2>
+      <button class="ghost" style="padding:6px 12px;font-size:13px" onclick="ezRetry()">ดึงตัวที่ค้าง/พังใหม่</button>
+      <button class="ghost" style="padding:6px 12px;font-size:13px" onclick="$('mvbox').style.display='grid'">⇄ ย้ายสต็อกไปเครื่องอื่น</button></span></h2>
     <div class="ez-grid" id="ezgrid"></div>
   </div>
 </div>
@@ -438,6 +439,25 @@ header>button,header>a{white-space:nowrap}
 </aside>
 </main>
 </details>
+<div id="mvbox" onclick="if(event.target===this)this.style.display='none'" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9500;place-items:center">
+  <div style="background:var(--card,#fff);color:var(--ink,#222);border-radius:16px;padding:22px;width:min(480px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.25)">
+    <h2 style="margin:0 0 6px">⇄ ย้ายสต็อกไปเครื่องอื่น</h2>
+    <p class="small" style="margin:0 0 14px">ได้ไฟล์ .zip เดียว มีเฉพาะสินค้า รูป และรายละเอียด ไม่มีโพสต์ เพจ นางแบบ หรือล็อกอินติดไป · เครื่องปลายทางไม่ต้องดึงจาก Shopee ใหม่</p>
+    <b>ส่งออกจากเครื่องนี้</b>
+    <label style="margin-top:8px">ลิงก์ Affiliate</label>
+    <select id="mvlinks" style="margin-bottom:8px">
+      <option value="keep">เก็บลิงก์ของผม — ค่าคอมเข้าบัญชีผม</option>
+      <option value="clear">ล้างลิงก์ — เครื่องใหม่สร้างจากบัญชีของเขาเองตอนทำคลิป</option></select>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="mvused" style="width:auto"> รวมสินค้าที่ทำคลิป/โพสต์ไปแล้ว</label>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="mvvideo" style="width:auto"> รวมวิดีโอของร้าน (ไฟล์ใหญ่ขึ้นมาก)</label>
+    <div class="btns" style="margin:10px 0 18px"><button class="acc" onclick="mvExport()">ดาวน์โหลดไฟล์สต็อก</button></div>
+    <b>นำเข้าที่เครื่องนี้</b>
+    <input type="file" id="mvfile" accept=".zip" style="margin:8px 0">
+    <div class="btns"><button class="acc" id="mvgo" onclick="mvImport()">นำเข้าสต็อก</button>
+      <button class="ghost" onclick="$('mvbox').style.display='none'">ปิดหน้าต่าง</button></div>
+    <div id="mvmsg" class="small" style="margin-top:10px;white-space:pre-wrap"></div>
+  </div>
+</div>
 <div id="lanbox" onclick="if(event.target===this)this.style.display='none'" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9500;place-items:center">
   <div style="background:var(--card,#fff);color:var(--ink,#222);border-radius:16px;padding:22px;width:min(460px,calc(100vw - 32px));box-shadow:0 10px 40px rgba(0,0,0,.25)">
     <h2 style="margin:0 0 6px">📱 ใช้จากเครื่องอื่น</h2>
@@ -1036,6 +1056,25 @@ async function ezRetry() {
   try { const r = await post('/api/stock/retry', {}); ezMsg(1, r.count ? `ดึงใหม่ ${r.count} ตัว` : 'ไม่มีตัวที่ค้าง', 'ok'); }
   catch (e) { ezMsg(1, e.message, 'err'); }
   ezLoad();
+}
+function mvExport() {
+  const q = new URLSearchParams({links: $('mvlinks').value, used: $('mvused').checked ? 1 : 0, video: $('mvvideo').checked ? 1 : 0});
+  if (!EZ.data.ready.length && !$('mvused').checked) return $('mvmsg').textContent = 'สต็อกยังไม่มีสินค้าพร้อม';
+  $('mvmsg').textContent = 'กำลังรวมไฟล์… เดี๋ยวเบราว์เซอร์จะดาวน์โหลดให้เอง';
+  const a = document.createElement('a'); a.href = '/api/stock/export.zip?' + q; a.download = ''; a.click();
+}
+async function mvImport() {
+  const f = $('mvfile').files[0];
+  if (!f) return $('mvmsg').textContent = 'เลือกไฟล์ .zip ก่อน';
+  const fd = new FormData(); fd.append('file', f);
+  $('mvgo').disabled = true; $('mvmsg').textContent = 'กำลังนำเข้า…';
+  try {
+    const r = await (await fetch('/api/stock/import', {method: 'POST', body: fd})).json();
+    $('mvmsg').textContent = r.error ? r.error : `เพิ่ม ${r.added} ตัว` + (r.known ? ` · มีอยู่แล้ว ${r.known} ตัว (ไม่แตะของเดิม)` : '') +
+      (r.bad ? ` · ข้อมูลไม่ครบ ${r.bad} ตัว` : '') +
+      (r.nolink ? `\n${r.nolink} ตัวยังไม่มีลิงก์ Affiliate — ระบบจะสร้างให้ตอนทำคลิป ต้องล็อกอิน Shopee Affiliate ใน Chrome ของโปรแกรมก่อน` : '');
+  } catch (e) { $('mvmsg').textContent = 'นำเข้าไม่สำเร็จ: ' + e.message; }
+  $('mvgo').disabled = false; ezLoad();
 }
 async function ezRemove(id) {
   if (!confirm('เอาสินค้านี้ออกจากสต็อก?')) return;

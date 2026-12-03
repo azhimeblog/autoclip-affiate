@@ -3,7 +3,7 @@
 # Run: python app.py   then open http://127.0.0.1:5177
 import json, os, queue, threading, time, traceback, uuid
 
-from flask import Flask, abort, jsonify, request, send_from_directory
+from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 
 import datetime as dt
 
@@ -668,6 +668,31 @@ def stock_remove():
     if ids:
         catalog.set_field(ids, status=catalog.S_SKIP, picked=0)
     return {"ok": True}
+
+
+@app.get("/api/stock/export.zip")
+def stock_export():
+    """Product stock as one file for another computer (stockio.py): products only, never posts, pages or models."""
+    import stockio
+    a = request.args
+    try:
+        f, n = stockio.export("clear" if a.get("links") == "clear" else "keep", a.get("video") == "1", a.get("used") == "1")
+    except ValueError as e:
+        return {"error": str(e)}, 400
+    return send_file(f, mimetype="application/zip", as_attachment=True,
+                     download_name=f"soradadauto-stock-{n}-{dt.datetime.now():%Y%m%d}.zip")
+
+
+@app.post("/api/stock/import")
+def stock_import():
+    import stockio
+    f = request.files.get("file")
+    if not f:
+        return {"error": "เลือกไฟล์ .zip ก่อน"}, 400
+    try:
+        return stockio.load(f.stream)
+    except ValueError as e:
+        return {"error": str(e)}, 400
 
 
 @app.post("/api/stock/make")

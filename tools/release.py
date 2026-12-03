@@ -56,7 +56,8 @@ def main():
     open("VERSION", "w", encoding="utf-8").write(new + "\n")
     subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "installer/build.ps1"], check=True)
     git("add", "VERSION")
-    git("commit", "-m", f"Release v{new}")
+    if git("diff", "--cached", "--name-only"):  # the first release keeps the VERSION already committed
+        git("commit", "-m", f"Release v{new}")
     git("tag", "-a", f"v{new}", "-m", f"SORADADAUTO v{new}")
     git("push", "origin", "main")
     git("push", "origin", f"v{new}")

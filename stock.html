@@ -75,6 +75,7 @@ td a { color: var(--accent); text-decoration: none; font-size: 13px; margin-righ
 .more { display: block; margin: 12px auto 0; }
 .empty { color: var(--muted); padding: 24px; text-align: center; }
 .note { color: var(--muted); font-size: 13px; }
+.name .cat{color:var(--accent);font-weight:600}
 </style>
 </head>
 <body>
@@ -98,6 +99,7 @@ td a { color: var(--accent); text-decoration: none; font-size: 13px; margin-righ
   <div class="tools">
     <input type="search" id="q" placeholder="ค้นชื่อสินค้าหรือร้าน">
     <select id="stage"><option value="">ทุกสถานะ</option></select>
+    <select id="cat"><option value="">ทุกหมวด</option></select>
     <select id="sort">
       <option value="added">เพิ่มล่าสุด</option>
       <option value="commission">ค่าคอมสูงสุด</option>
@@ -154,7 +156,8 @@ function render() {
       <dt>รวม</dt><dd><b>${nf.format(v.sched + v.posted)}</b></dd></dl></div>`).join("") || `<div class="empty">ยังไม่มีคลิปที่ตั้งเวลา</div>`;
   // table
   const q = $("q").value.trim().toLowerCase();
-  let rows = data.rows.filter(r => (!active || r.stage === active) &&
+  const cat = $("cat").value;
+  let rows = data.rows.filter(r => (!active || r.stage === active) && (!cat || (cat === "-" ? !r.cat : r.cat === cat)) &&
     (!q || (r.title || "").toLowerCase().includes(q) || (r.shop_name || "").toLowerCase().includes(q)));
   const s = $("sort").value;
   rows.sort(s === "commission" ? (a, b) => (b.commission_num || 0) - (a.commission_num || 0)
@@ -164,7 +167,7 @@ function render() {
   $("shown").textContent = `แสดง ${nf.format(Math.min(limit, rows.length))} จาก ${nf.format(rows.length)} ชิ้น`;
   $("rows").innerHTML = rows.slice(0, limit).map(r => `<tr>
     <td>${r.img ? `<img src="${esc(r.img)}" loading="lazy" alt="">` : `<div class="noimg"></div>`}</td>
-    <td class="name">${esc(r.title || r.id)}<small>${esc(r.shop_name || "")}${r.rating ? ` · ★ ${r.rating.toFixed(1)}` : ""}</small>
+    <td class="name">${esc(r.title || r.id)}<small>${r.cat ? `<span class="cat" title="${esc(r.cat_path)}">${esc(r.cat)}</span> · ` : ""}${esc(r.shop_name || "")}${r.rating ? ` · ★ ${r.rating.toFixed(1)}` : ""}</small>
       ${r.stage === "failed" && r.error ? `<small class="err">${esc(r.error).slice(0, 120)}</small>` : ""}</td>
     <td><span class="chip" style="--c:var(--s-${r.stage})">${LABEL[r.stage]}</span></td>
     <td class="num">${esc(r.sold_text || (r.sold ? nf.format(r.sold) : ""))}</td>
@@ -182,6 +185,13 @@ async function load() {
   if (!$("stage").options[1]) {
     data.stages.forEach(([k, l], i) => { LABEL[k] = l; ORDER[k] = i; $("stage").add(new Option(l, k)); });
   }
+  // category list with counts, most common first (keeps the current pick across refreshes)
+  const cc = {}; data.rows.forEach(r => { const k = r.cat || "-"; cc[k] = (cc[k] || 0) + 1; });
+  const keep = $("cat").value;
+  $("cat").innerHTML = `<option value="">ทุกหมวด (${nf.format(data.rows.length)})</option>` +
+    Object.entries(cc).sort((a, b) => (a[0] === "-") - (b[0] === "-") || b[1] - a[1])
+      .map(([k, n]) => `<option value="${esc(k)}">${k === "-" ? "ยังไม่มีหมวด (ยังไม่ได้ดึง)" : esc(k)} (${nf.format(n)})</option>`).join("");
+  $("cat").value = keep in cc || keep === "" ? keep : "";
   $("upd").textContent = "อัปเดต " + new Date().toLocaleTimeString("th-TH", {hour: "2-digit", minute: "2-digit"});
   render();
 }
@@ -190,7 +200,7 @@ $("stats").addEventListener("click", e => {
   const b = e.target.closest(".stat"); if (!b) return;
   $("stage").value = $("stage").value === b.dataset.k ? "" : b.dataset.k; limit = 100; render();
 });
-["q", "stage", "sort"].forEach(id => $(id).addEventListener("input", () => { limit = 100; render(); }));
+["q", "stage", "cat", "sort"].forEach(id => $(id).addEventListener("input", () => { limit = 100; render(); }));
 $("more").onclick = () => { limit += 100; render(); };
 $("reload").onclick = load;
 load();

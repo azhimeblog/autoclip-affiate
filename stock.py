@@ -221,8 +221,11 @@ def overview():
     now = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
     rows = []
     for r in c.execute("SELECT id, title, shop_name, status, rating, sold, sold_text, commission, commission_num, "
-                       "commission_rate, price_text, batch, added_at, fetched_at, error, has_video FROM products"):
+                       "commission_rate, price_text, batch, added_at, fetched_at, error, has_video, category FROM products"):
         r = dict(r)
+        path = [x for x in (r.pop("category") or "").split(" > ") if x]
+        r["cat"] = path[1] if len(path) > 1 else (path[0] if path else "")  # level 2 splits household goods usefully
+        r["cat_path"] = " > ".join(path)
         p = last.get(r["id"])
         s = r["status"]
         if s == catalog.S_NEW:

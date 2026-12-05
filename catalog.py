@@ -24,6 +24,7 @@ COLS = {  # name: SQL type
     "images": "TEXT", "videos": "TEXT", "n_images": "INTEGER", "has_video": "INTEGER",
     "status": "TEXT", "error": "TEXT", "picked": "INTEGER DEFAULT 0",
     "added_at": "REAL", "fetched_at": "REAL", "batch": "TEXT", "job": "TEXT", "video": "TEXT",
+    "category": "TEXT",  # Shopee's own category path from the product page, e.g. "เครื่องใช้ในบ้าน > ห้องครัวและห้องอาหาร > ..."
 }
 
 
@@ -116,6 +117,13 @@ def import_links(text="", csv_bytes=None):
 
 
 # ---------- stage 1b: harvest (Shopee page, one product at a time) ----------
+def category_of(raw):
+    """Shopee's category path ("Top > Sub > Leaf") from the product page JSON, or "" when it has none."""
+    item = (raw or {}).get("item") or {}
+    cats = item.get("fe_categories") or item.get("categories") or []
+    return " > ".join(c.get("display_name", "") for c in cats if isinstance(c, dict) and c.get("display_name"))
+
+
 def harvest_one(con, row, log, make_affiliate=True):
     pid = row["id"]
     d = folder(pid)
@@ -123,6 +131,7 @@ def harvest_one(con, row, log, make_affiliate=True):
     info = shopee.product(row["shop"], row["item"], raw=True)
     raw = info.pop("raw", None)
     json.dump(raw, open(os.path.join(d, "raw.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    con.execute("UPDATE products SET category=? WHERE id=?", (category_of(raw), pid))
     json.dump(info, open(os.path.join(d, "info.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     n_img = 0
     for k, u in enumerate(info["images"][:4]):

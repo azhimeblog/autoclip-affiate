@@ -73,6 +73,17 @@ dialog::backdrop { background: rgba(10,12,16,.6); }
 .rows { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; font-size: 14px; }
 .rows dt { color: var(--muted); } .rows dd { margin: 0; overflow-wrap: anywhere; }
 .links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.pr { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; display: grid; gap: 10px; }
+.pr h3 { font-family: var(--display); font-size: 15px; font-weight: 500; margin: 0; }
+.pr .hint { color: var(--muted); font-size: 12.5px; margin: -6px 0 0; }
+.pbox { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 8px 10px; display: grid; gap: 4px; }
+.pbox .ph { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
+.pbox pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13.5px; max-height: 9.5em; overflow: auto; }
+.pbox button { font: inherit; font-size: 12.5px; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  border-radius: 999px; padding: 2px 10px; cursor: pointer; flex: none; }
+.pbox button.done { color: var(--ok); border-color: var(--ok); }
+.pr details summary { cursor: pointer; color: var(--muted); font-size: 13.5px; }
+.pr details[open] { display: grid; gap: 8px; }
 .links a { text-decoration: none; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font-size: 14px; }
 .links a:hover { border-color: var(--accent); color: var(--accent); }
 .close { position: absolute; right: 12px; top: 10px; border: 0; background: none; color: var(--muted); font-size: 26px; cursor: pointer; }
@@ -140,9 +151,37 @@ function open(i) {
       ${c.shop_url ? `<a href="${esc(c.shop_url)}" target="_blank" rel="noopener">หน้าสินค้า Shopee</a>` : ''}
       <a href="${esc(c.video)}" target="_blank" rel="noopener">ไฟล์คลิป</a>
       ${c.cover ? `<a href="${esc(c.cover)}" target="_blank" rel="noopener">ภาพปก</a>` : ''}
-    </div></div>`;
+    </div>
+    <section class="pr" id="pr"><h3>พรอมพ์ตัวอย่าง</h3><p class="hint">กำลังโหลด…</p></section></div>`;
   $('dlg').showModal();
+  prompts(c);
 }
+
+function pbox(title, text) {
+  return `<div class="pbox"><div class="ph"><span>${esc(title)}</span><button type="button" data-copy>คัดลอก</button></div><pre>${esc(text)}</pre></div>`;
+}
+
+function prompts(c) {
+  fetch(`/api/cliplib/${encodeURIComponent(c.batch)}/${c.idx}/prompts`).then(r => r.ok ? r.json() : Promise.reject())
+    .then(p => {
+      const el = $('pr'); if (!el) return;
+      const used = [p.meta && ['พรอมพ์ภาพ/วิดีโอใน meta.ai (บรรทัดละช็อต)', p.meta], p.look && ['หน้าตาสินค้า (ล็อกให้ตรงของจริง)', p.look],
+        p.vstyle && ['สไตล์ภาพ', p.vstyle], p.voice_style && ['สไตล์เสียง', p.voice_style], p.hook && ['ฮุกเปิดคลิป', p.hook]].filter(Boolean);
+      el.innerHTML = `<h3>พรอมพ์ตัวอย่าง</h3><p class="hint">คัดลอกไปสั่ง Claude ได้เลย — เปลี่ยนลิงก์สินค้าหรือจำนวนคลิปตามต้องการ</p>
+        ${p.claude.map(x => pbox(x.title, x.text)).join('')}
+        ${used.length ? `<details><summary>พรอมพ์ที่คลิปนี้ใช้จริง (${used.length})</summary>${used.map(x => pbox(x[0], x[1])).join('')}</details>` : ''}`;
+    }).catch(() => { const el = $('pr'); if (el) el.querySelector('.hint').textContent = 'ไม่มีข้อมูลพรอมพ์ของคลิปนี้'; });
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-copy]'); if (!b) return;
+  const t = b.closest('.pbox').querySelector('pre').textContent;
+  const ok = () => { b.textContent = 'คัดลอกแล้ว ✓'; b.classList.add('done'); setTimeout(() => { b.textContent = 'คัดลอก'; b.classList.remove('done'); }, 1500); };
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(ok).catch(() => {
+    const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); ta.remove(); ok();
+  });
+});
 
 document.querySelectorAll('.chip').forEach(b => b.onclick = () => {
   document.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', 'false'));

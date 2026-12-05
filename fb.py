@@ -5,6 +5,18 @@ import meta
 
 
 def _tab(url=None):
+    """Facebook tab for this lane. If Chrome dropped this thread's connection ("Target page, context or browser has
+    been closed"), reconnect once and try again; nothing has been uploaded yet at this point, so it is safe."""
+    try:
+        return _tab1(url)
+    except Exception as e:
+        if "has been closed" not in str(e):
+            raise
+        meta._T.browser = None  # _context() reconnects on the next call
+        return _tab1(url)
+
+
+def _tab1(url=None):
     ctx = meta._context()
     for p in ctx.pages:
         if not p.is_closed() and "facebook.com" in p.url and "login" not in p.url:

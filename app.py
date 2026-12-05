@@ -58,11 +58,46 @@ ACTIVITY = collections.deque(maxlen=400)
 KIND_TH = {"batch": "ทำคลิป", "harvest": "ดึงข้อมูลสินค้า", "comments": "คอมเมนต์ลิงก์ตะกร้า", "post": "ตั้งเวลาโพสต์",
            "drama": "ละคร", "fbstats": "ดึงยอดวิว Facebook", "affstats": "ดึงยอด Shopee", "fblook": "เปิดดูหน้าเว็บ",
            "fbswitch": "สลับเพจ", "shopee": "อ่านสินค้า Shopee", "video": "ทำวิดีโอ", "render": "ตัดต่อ",
-           "open": "เปิดเบราว์เซอร์", "cookies": "สำรองล็อกอิน", "cli": "SORADADAUTO"}
+           "open": "เปิดเบราว์เซอร์", "cookies": "สำรองล็อกอิน", "cli": "SORADADAUTO", "server": "ระบบ"}
+
+
+LOG_DIR = os.path.join(HERE, "logs")  # kept on disk so a hang or restart can be traced afterwards (not in git)
+_log_lock = threading.Lock()
+
+
+def _logline(name, line):
+    try:
+        os.makedirs(LOG_DIR, exist_ok=True)
+        with _log_lock, open(os.path.join(LOG_DIR, name), "a", encoding="utf-8") as f:
+            f.write(line + chr(10))
+    except Exception:
+        pass
 
 
 def _note(kind, msg, tid=None):
-    ACTIVITY.append({"t": time.time(), "kind": kind, "label": KIND_TH.get(kind, kind), "tid": tid, "msg": str(msg)})
+    now = time.time()
+    ACTIVITY.append({"t": now, "kind": kind, "label": KIND_TH.get(kind, kind), "tid": tid, "msg": str(msg)})
+    _logline(f"activity-{time.strftime('%Y%m%d', time.localtime(now))}.log",
+             f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(now))} [{kind}:{tid or '-'}] {msg}")
+
+
+# Jobs that can pick up where they stopped. Their queued/running state is mirrored to logs/running.json, so after a
+# crash or restart the server knows what was cut off, writes that to the log, and starts it again.
+RESUMABLE = ("batch", "harvest")
+
+
+def _save_running():
+    try:
+        live = [{"id": t["id"], "kind": t["kind"], "args": t["args"], "status": t["status"],
+                 "started": t.get("started"), "last": (list(t.get("log") or [])[-1:] or [""])[0]}
+                for t in list(tasks.values()) if t["kind"] in RESUMABLE and t["status"] in ("queued", "running")]
+        os.makedirs(LOG_DIR, exist_ok=True)
+        tmp = os.path.join(LOG_DIR, "running.json.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"t": time.time(), "pid": os.getpid(), "tasks": live}, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, os.path.join(LOG_DIR, "running.json"))
+    except Exception:
+        pass
 
 
 class _Feed(list):
@@ -311,6 +346,7 @@ def worker(lane):
         t["started"] = t.get("started") or time.time()
         _note(t["kind"], "เริ่ม", t["id"])
         RUNNING[lane] = (t, time.time())
+        _save_running()
         try:
             res = run_task(t)
             if isinstance(res, dict) and res.get("_next"):  # stepwise task (drama): yield the worker, continue later
@@ -326,6 +362,7 @@ def worker(lane):
             _note(t["kind"], f"ผิดพลาด: {e}", t["id"])
         finally:
             RUNNING.pop(lane, None)
+            _save_running()
 
 
 for _lane in LANES:
@@ -594,6 +631,7 @@ def batch_start(bid):
     tasks[tid] = {"id": tid, "kind": "batch", "args": {"id": bid, "job": "batch"}, "status": "queued",
                   "log": [], "result": None, "error": None}
     q.put(tasks[tid])
+    _save_running()
     return {"ok": True, "task": tid}
 
 
@@ -637,7 +675,10 @@ def activity():
     if run:
         cur = {"kind": run["kind"], "label": KIND_TH.get(run["kind"], run["kind"]), "started": run.get("started"),
                "last": (run["log"][-1] if run["log"] else "เริ่ม")}
-    return {"now": time.time(), "running": cur, "queued": queued,
+    lanes = [{"lane": ln, "id": t["id"], "kind": t["kind"], "label": KIND_TH.get(t["kind"], t["kind"]),
+              "batch": t["args"].get("id"), "started": t.get("started"), "last": (list(t["log"])[-1:] or ["เริ่ม"])[0]}
+             for ln, (t, _) in list(RUNNING.items())]
+    return {"now": time.time(), "running": cur, "queued": queued, "lanes": lanes, "pid": os.getpid(),
             "feed": [e for e in ACTIVITY if e["t"] > since][-120:]}
 
 
@@ -749,6 +790,17 @@ def cliplib_list():
     return jsonify(cliplib.clips())
 
 
+@app.get("/api/cliplib/<bid>/<int:idx>/prompts")
+def cliplib_prompts(bid, idx):
+    import cliplib
+    if not all(c.isalnum() or c == "-" for c in bid):
+        abort(404)
+    try:
+        return cliplib.prompts(bid, idx)
+    except (OSError, IndexError, KeyError):
+        abort(404)
+
+
 @app.get("/batchfiles/<bid>/<path:name>")
 def batch_files(bid, name):
     if not all(c.isalnum() or c == "-" for c in bid):
@@ -762,6 +814,7 @@ def _queue(kind, args):
     tasks[tid] = {"id": tid, "kind": kind, "args": {**args, "job": kind}, "status": "queued", "log": [],
                   "result": None, "error": None}
     q.put(tasks[tid])
+    _save_running()
     return tid
 
 
@@ -1154,7 +1207,45 @@ def api_credits():
         return {"error": str(e)}, 500
 
 
+def _resume_interrupted():
+    """On boot: log what the last run left unfinished and start those jobs again (AC_NORESUME=1 to skip)."""
+    path = os.path.join(LOG_DIR, "running.json")
+    try:
+        prev = json.load(open(path, encoding="utf-8"))
+    except Exception:
+        prev = {"tasks": []}
+    _note("server", f"เริ่มเซิร์ฟเวอร์ pid {os.getpid()}")
+    left = prev.get("tasks") or []
+    if not left:
+        _save_running()
+        return
+    when = time.strftime("%H:%M:%S", time.localtime(prev.get("t") or 0))
+    for x in left:
+        _note("server", f"งานค้างจากรอบก่อน (pid {prev.get('pid')}, บันทึกล่าสุด {when}): {KIND_TH.get(x['kind'], x['kind'])} "
+                        f"{x['args'].get('id') or ''} [{x['status']}] ทำถึง: {x.get('last') or '-'}", x["id"])
+    if os.environ.get("AC_NORESUME"):
+        _note("server", "AC_NORESUME — ไม่ทำงานค้างต่อ")
+        _save_running()
+        return
+    for x in left:
+        try:
+            if x["kind"] == "batch" and x["args"].get("id"):
+                bid = x["args"]["id"]
+                auto.load(bid)
+                if not _batch_running(bid):
+                    tid = _queue("batch", {"id": bid})
+                    _note("server", f"ทำคลิปต่อ {bid} → งาน {tid}", tid)
+            elif x["kind"] == "harvest" and not _harvest_busy():
+                a = {k: v for k, v in x["args"].items() if k != "job"}
+                tid = _queue("harvest", a)
+                _note("server", f"ดึงข้อมูลสินค้าต่อ → งาน {tid}", tid)
+        except Exception as e:
+            _note("server", f"ทำงานค้างต่อไม่ได้ ({x['kind']} {x['args'].get('id') or ''}): {e}")
+    _save_running()
+
+
 if __name__ == "__main__":
+    _resume_interrupted()
     print(f"SORADADAUTO: http://127.0.0.1:{lan.PORT}", flush=True)
     if lan.enabled():
         print("จากเครื่องอื่นในวง Wi-Fi: " + "  ".join(lan.addresses()), flush=True)

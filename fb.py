@@ -213,7 +213,20 @@ def post_reel(video, caption, product_link, link_name="", when=None, ai_label=Tr
         if not _ai_label(p, False):
             raise RuntimeError("เปิดป้าย AI ไม่ได้")
 
-    _wait_for(p, lambda: p.get_by_text("safe to publish").first.is_visible(), 420, "Facebook ตรวจคลิป")
+    try:
+        _wait_for(p, lambda: p.get_by_text("safe to publish").first.is_visible(), 900, "Facebook ตรวจคลิป")  # 420 s ran out on some page-6 clips
+    except RuntimeError:
+        # Some clips sit on "Checking for copyrighted content" for good while Schedule stays usable.
+        # A still-running check (no match found) is let through; anything else is kept and raised.
+        if p.get_by_text("Checking for copyrighted content").first.is_visible():
+            log("Facebook ยังตรวจลิขสิทธิ์ไม่จบหลัง 15 นาที (ยังไม่เจอปัญหา) — ตั้งเวลาต่อ")
+        else:
+            try:  # keep what Facebook showed instead, to see why
+                p.screenshot(path=os.path.join(os.path.dirname(os.path.abspath(__file__)), "jobs", "fbtest",
+                                               "fbcheck_timeout.png"))
+            except Exception:
+                pass
+            raise
     if when:
         log(f"ตั้งเวลา {when:%d/%m %H:%M}")
         opt = p.get_by_text("Scheduling options", exact=True)
@@ -468,9 +481,10 @@ def _set_cover(p, path, log, names=("Choose cover", "Add thumbnail", "Edit")):
 PUBLISHED = "https://business.facebook.com/latest/posts/published_posts"
 
 
-def page_stats(name, log=print, pages=15):
+def page_stats(name, log=print, pages=40):
     """Read the Business Suite "Published" table for one page: caption, date, views, viewers, follows,
-    interactions per post. Scrolls a few times so older posts load. No export/download."""
+    interactions per post. Scrolls the table's own container until no new rows come (older posts load
+    as it scrolls); before, only the first ~9 rows were read. No export/download."""
     switch_profile(name, log)
     p = _tab(PUBLISHED)
     time.sleep(8)
@@ -481,8 +495,9 @@ def page_stats(name, log=print, pages=15):
                     b.click(timeout=2000)
         except Exception:
             pass
-    rows, seen = [], set()
+    rows, seen, idle = [], set(), 0
     for _ in range(pages):
+        before = len(rows)
         got = p.evaluate(r"""() => {
             const out = [];
             for (const r of document.querySelectorAll('[role=row], tr')) {
@@ -497,9 +512,32 @@ def page_stats(name, log=print, pages=15):
             if key not in seen:
                 seen.add(key)
                 rows.append(cells)
-        # the table scrolls inside its own container: bring the last row into view so older posts load
-        p.evaluate("() => { const r = [...document.querySelectorAll('[role=row], tr')]; if (r.length) r[r.length - 1].scrollIntoView(); }")
-        p.mouse.wheel(0, 2500)
+        idle = idle + 1 if len(rows) == before else 0
+        if idle >= 3:
+            break
+        # the table scrolls inside its own container: scroll that container (the nearest scrollable parent
+        # of the last row) to its end, and wheel over the last row too, so older posts load
+        box = p.evaluate(r"""() => {
+            const r = [...document.querySelectorAll('[role=row], tr')], last = r[r.length - 1];
+            if (!last) { window.scrollTo(0, document.body.scrollHeight); return null; }
+            last.scrollIntoView({block: 'end'});
+            for (let el = last.parentElement; el && el !== document.body; el = el.parentElement) {
+                const s = getComputedStyle(el);
+                if (/(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 5) { el.scrollTop = el.scrollHeight; break; }
+            }
+            const b = last.getBoundingClientRect();
+            return {x: b.left + b.width / 2, y: Math.max(5, Math.min(b.top + b.height / 2, innerHeight - 5))};
+        }""")
+        if box:
+            p.mouse.move(box["x"], box["y"])
+        p.mouse.wheel(0, 3000)
+        for t in ("See more", "Load more", "Show more"):
+            try:
+                b = p.get_by_role("button", name=t)
+                if b.count() and b.first.is_visible():
+                    b.first.click(timeout=2000)
+            except Exception:
+                pass
         time.sleep(4)
     log(f"{name}: อ่านสถิติ {len(rows)} โพสต์")
     return rows

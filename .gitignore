@@ -42,3 +42,7 @@ tools/watchdog.log
 
 # built installer (attached to GitHub releases, not committed)
 dist/
+
+# backups made while editing, and the local database
+*.bak-*
+autoclip.db

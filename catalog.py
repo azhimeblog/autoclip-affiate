@@ -153,6 +153,9 @@ def harvest_one(con, row, log, make_affiliate=True):
     con.commit()
 
 
+STALL_REST = 20 * 60  # seconds; doubled/tripled on repeat stalls
+
+
 def harvest(ids=None, retry=False, make_affiliate=True, log=None):
     """Fetch every product still 'ใหม่' (plus 'ดึงไม่ได้' when retry, or exactly ids). Pauses on CAPTCHA/login."""
     STOP.clear()
@@ -171,7 +174,12 @@ def harvest(ids=None, retry=False, make_affiliate=True, log=None):
             rows = list(con.execute(f"SELECT * FROM products WHERE status IN ({','.join('?' * len(want))}) ORDER BY added_at",
                                     want))
         done = 0
-        for n, row in enumerate(rows):
+        stalls = 0
+        n = -1
+        queue = list(rows)
+        while queue:
+            row = queue.pop(0)
+            n += 1
             if STOP.is_set():
                 say("หยุดแล้ว")
                 break
@@ -179,8 +187,27 @@ def harvest(ids=None, retry=False, make_affiliate=True, log=None):
             try:
                 harvest_one(con, row, say, make_affiliate)
                 done += 1
+                stalls = 0
             except Exception as e:
                 msg = str(e)
+                if "Timeout" in msg and "Page.goto" in msg:
+                    # Shopee's soft limit (5 Dec 2026): after ~10 product pages every page load hangs without
+                    # even a response, and every product after it would be marked failed. Keep the product,
+                    # rest the session, then try it again; give up after 3 rests in a row.
+                    stalls += 1
+                    if stalls > 3:
+                        STATE["paused"] = "Shopee หน่วงหน้าเว็บนานเกินไป — ลองใหม่ทีหลัง"
+                        say(STATE["paused"])
+                        break
+                    rest = STALL_REST * stalls
+                    say(f"  Shopee หน่วงหน้า (หน้าโหลดไม่ขึ้น) — พัก {rest // 60} นาทีแล้วลองตัวนี้ใหม่")
+                    queue.insert(0, row)
+                    n -= 1
+                    for _ in range(rest):
+                        if STOP.is_set():
+                            break
+                        time.sleep(1)
+                    continue
                 con.execute("UPDATE products SET status=?, error=? WHERE id=?", (S_FAIL, msg[:400], row["id"]))
                 con.commit()
                 say(f"  ไม่สำเร็จ: {msg[:160]}")
@@ -190,9 +217,13 @@ def harvest(ids=None, retry=False, make_affiliate=True, log=None):
                     con.commit()
                     STATE["paused"] = msg
                     break
-            if n < len(rows) - 1 and not STOP.is_set():
-                wait = random.randint(20, 45)
-                say(f"  พัก {wait} วินาที")
+            if queue and not STOP.is_set():
+                # Slow and uneven like a person browsing: 20-45 s still got the CAPTCHA within 2 products (5 Dec
+                # 2026), so 45-90 s each plus a longer break every 10 products.
+                wait = random.randint(45, 90)
+                if (n + 1) % 8 == 0:
+                    wait += random.randint(600, 900)
+                say(f"  พัก {wait} วินาที" if wait < 120 else f"  พักยาว {wait // 60} นาที (ทุก 8 ตัว)")
                 for _ in range(wait):
                     if STOP.is_set():
                         break
